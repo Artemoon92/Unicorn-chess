@@ -1,0 +1,162 @@
+/* ============================================================
+   layout.css — каркас и адаптив. Третий стиль.
+   Только структура: сетки, отступы, позиционирование, брейкпоинты.
+   Оформление поверхностей — в ui.css и screens.css.
+   ============================================================ */
+
+.app{
+  max-width:var(--wrap);
+  margin:0 auto;
+  padding:0 16px 36px;
+}
+
+/* ---------- Верхняя панель ---------- */
+.scr-bar{
+  position:sticky;
+  top:0;
+  z-index:30;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+  padding:10px 12px;
+  margin:0 -12px;
+}
+.scr-brand{font-weight:700;white-space:nowrap}
+.scr-nav{display:flex;gap:6px;flex-wrap:wrap;flex:1 1 auto;min-width:0}
+.scr-navbtn{padding:8px 14px;min-height:38px}
+.scr-stars{white-space:nowrap;font-weight:700}
+.scr-screen{padding-top:18px}
+.scr-gamehost,.scr-host{width:100%;min-width:0}
+
+/* ---------- Игровой экран ---------- */
+.game{
+  position:relative;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 260px;
+  gap:18px;
+  align-items:start;
+}
+.game-left{display:flex;flex-direction:column;gap:12px;min-width:0}
+.game-board{width:min(var(--board),100%)}
+.game-controls{display:flex;gap:8px;flex-wrap:wrap}
+.game-status{min-height:44px}
+.game-right{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  min-width:0;
+  align-items:stretch;
+}
+.game-hearts{display:flex;gap:6px;align-items:center;justify-content:center}
+.game-trail{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}
+.game-hero{margin:0 auto}
+.game-right .btn{width:100%}
+.game-chest{
+  position:absolute;
+  inset:0;
+  z-index:var(--z-modal);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:14px;
+  padding:24px;
+  text-align:center;
+}
+
+/* ---------- Титул ---------- */
+.scr-title{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+.scr-title-hero{width:200px}
+.scr-scene{display:block;width:100%;height:auto}
+.scr-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.scr-lead{max-width:640px}
+
+/* ---------- Режимы ---------- */
+.scr-modes{display:flex;flex-direction:column;gap:14px}
+.scr-modegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(232px,1fr));gap:12px}
+.scr-mode{
+  display:grid;
+  grid-template-columns:44px minmax(0,1fr);
+  grid-template-areas:
+    "icon title"
+    "icon kid"
+    "meta meta";
+  column-gap:12px;
+  row-gap:4px;
+  align-items:center;
+  text-align:left;
+  padding:16px;
+}
+.scr-mode-icon{grid-area:icon;width:44px;height:44px;display:block}
+.scr-mode-title{grid-area:title;min-width:0}
+.scr-mode-kid{grid-area:kid;min-width:0}
+.scr-mode-meta{grid-area:meta;margin-top:6px}
+.scr-trailbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* ---------- Гардероб ---------- */
+.wrd{display:grid;grid-template-columns:240px minmax(0,1fr);gap:18px;align-items:start}
+.wrd-preview{display:flex;justify-content:center}
+.wrd-hero{width:200px}
+.wrd-svg{display:block;width:100%;height:auto}
+.wrd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:10px}
+.wrd-item{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 8px}
+.wrd-icon{display:block;width:72px;height:72px}
+
+/* ---------- Достижения ---------- */
+.ach-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(184px,1fr));gap:12px}
+.ach-card{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 12px;text-align:center}
+.ach-badge{display:block;width:84px;height:84px}
+.ach-bar{width:100%;height:10px}
+
+/* ---------- Замок ---------- */
+.scr-castle{display:flex;flex-direction:column;gap:14px}
+.scr-princesses{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px}
+.scr-pcard{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 8px}
+.scr-princess{display:block;width:100px;height:120px}
+
+/* ---------- Обучение ---------- */
+.scr-learn{display:flex;flex-direction:column;gap:14px}
+.scr-learnrow{display:flex;gap:16px;align-items:center}
+.scr-learn-pic{display:block;flex:0 0 240px;width:240px;height:90px}
+.scr-learntext{display:flex;flex-direction:column;gap:4px;min-width:0}
+
+/* ---------- Родителям ---------- */
+.scr-parents{display:flex;flex-direction:column;gap:14px}
+.scr-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:10px}
+.scr-stat{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 8px}
+
+/* ---------- Тосты ---------- */
+.scr-toasts{
+  position:fixed;
+  left:50%;
+  bottom:18px;
+  transform:translateX(-50%);
+  z-index:70;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  align-items:center;
+  pointer-events:none;
+}
+
+/* ---------- Адаптив ---------- */
+@media (max-width:900px){
+  .game{grid-template-columns:1fr}
+  .game-right{flex-direction:row;flex-wrap:wrap;align-items:center}
+  .game-right .btn{width:auto;flex:1 1 140px}
+  .game-hearts,.game-trail{flex:1 1 auto}
+  .game-hero{margin:0}
+  .wrd{grid-template-columns:1fr}
+  .scr-learnrow{flex-direction:column;align-items:flex-start}
+  .scr-learn-pic{flex:0 0 auto;width:100%;max-width:280px;height:auto}
+}
+@media (max-width:560px){
+  .app{padding:0 10px 28px}
+  .scr-bar{gap:8px}
+  .scr-nav{order:3;width:100%}
+  .scr-navbtn{padding:6px 10px;font-size:14px}
+  .scr-modegrid{grid-template-columns:1fr}
+  .wrd-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
+  .ach-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+}

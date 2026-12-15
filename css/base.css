@@ -1,0 +1,120 @@
+/* ============================================================
+   base.css — сброс, типографика, фон, скроллбары, кнопки.
+   Второй стиль после tokens.css. Только базовые элементы и
+   служебные состояния; раскладка — в layout.css.
+   ============================================================ */
+
+*,*::before,*::after{box-sizing:border-box}
+
+html{
+  scrollbar-color:var(--scroll-thumb) var(--scroll-track);
+  -webkit-text-size-adjust:100%;
+}
+body{
+  margin:0;
+  min-height:100vh;
+  font-family:var(--font-kid);
+  font-size:var(--fs-body);
+  line-height:1.45;
+  color:var(--text);
+  background:linear-gradient(180deg,var(--bg-top),var(--bg-bottom)) fixed;
+  overflow-x:hidden;
+  -webkit-tap-highlight-color:transparent;
+}
+
+h1,h2,h3,h4,p,figure{margin:0}
+h1{font-size:var(--fs-h1);line-height:1.15}
+h2{font-size:var(--fs-h2);line-height:1.2}
+h3{font-size:var(--fs-body);font-weight:700}
+p{margin:0}
+b,strong{font-weight:700}
+
+::selection{background:var(--gold);color:var(--ink)}
+
+/* ---------- Скроллбары в палитре игры ---------- */
+::-webkit-scrollbar{width:12px;height:12px}
+::-webkit-scrollbar-track{background:var(--scroll-track);border-radius:8px}
+::-webkit-scrollbar-thumb{
+  background:var(--scroll-thumb);
+  border-radius:8px;
+  border:3px solid var(--scroll-track);
+}
+::-webkit-scrollbar-thumb:hover{background:var(--lav-deep)}
+::-webkit-scrollbar-corner{background:var(--scroll-track)}
+
+/* ---------- Кнопки ---------- */
+button{font:inherit;color:inherit}
+button::-moz-focus-inner{border:0;padding:0}
+
+.btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  min-height:var(--btn-min-h);
+  padding:10px 18px;
+  font-family:var(--font-kid);
+  font-weight:700;
+  color:var(--ink);
+  background:var(--panel);
+  border:var(--stroke) solid var(--ink);
+  border-radius:var(--r-btn);
+  box-shadow:var(--shadow-btn);
+  cursor:pointer;
+  transition:transform var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease);
+}
+.btn:hover{transform:translateY(-2px)}
+.btn:active{transform:translateY(1px);box-shadow:none}
+.btn.active{background:var(--gold)}
+.btn.big{font-size:20px;padding:14px 28px}
+.btn.danger{background:var(--rose)}
+.btn.go{background:var(--guard);color:var(--ink)}
+.btn:disabled{
+  opacity:.45;
+  cursor:default;
+  transform:none;
+  box-shadow:var(--shadow-btn);
+}
+.btn svg{display:inline-block;vertical-align:middle}
+
+:focus-visible{outline:var(--focus-ring);outline-offset:2px}
+
+/* ---------- Служебные состояния ---------- */
+.hidden{display:none!important}
+
+.shake{animation:base-shake .32s var(--ease)}
+@keyframes base-shake{
+  20%{transform:translateX(-5px)}
+  40%{transform:translateX(5px)}
+  60%{transform:translateX(-3px)}
+  80%{transform:translateX(3px)}
+}
+
+.boot-fail{
+  max-width:640px;
+  margin:40px auto;
+  padding:20px 24px;
+  background:var(--panel);
+  border:var(--stroke) solid var(--ink);
+  border-radius:var(--r-panel);
+  box-shadow:var(--shadow-panel);
+}
+.boot-fail pre{
+  margin:12px 0 0;
+  padding:12px;
+  white-space:pre-wrap;
+  word-break:break-word;
+  font-family:Consolas,Menlo,monospace;
+  font-size:13px;
+  background:var(--lav-soft);
+  border-radius:var(--r-chip);
+}
+
+/* ---------- Доступность движения ---------- */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation-duration:.001s!important;
+    animation-iteration-count:1!important;
+    transition-duration:.001s!important;
+  }
+}

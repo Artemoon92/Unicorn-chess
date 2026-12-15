@@ -1,0 +1,159 @@
+/* ============================================================
+   screens.css — экранная специфика и маскот. Пятый стиль.
+   Настроения героя, оформление титула/обучения/замка/родителей,
+   HUD-панели, входная анимация экранов.
+   ============================================================ */
+
+/* ---------- Герой: настроения и жизнь ---------- */
+.wrd-svg{transform-origin:50% 90%}
+.wrd-face-joy,.wrd-face-sad,.wrd-walk{display:none}
+.wrd-hero[data-mood="joy"] .wrd-face-idle{display:none}
+.wrd-hero[data-mood="joy"] .wrd-face-joy{display:inline}
+.wrd-hero[data-mood="sad"] .wrd-face-idle{display:none}
+.wrd-hero[data-mood="sad"] .wrd-face-sad{display:inline}
+.wrd-hero[data-mood="walk"] .wrd-walk{display:inline}
+.wrd-hero[data-mood="walk"] .wrd-paw-r{display:none}
+
+.wrd-hero[data-mood="idle"] .wrd-svg{animation:wrd-bob var(--dur-bob) var(--ease) infinite}
+.wrd-hero[data-mood="joy"] .wrd-svg{animation:wrd-hop var(--dur-hop) var(--ease) infinite}
+.wrd-hero[data-mood="walk"] .wrd-svg{animation:wrd-step var(--dur-step) var(--ease) infinite}
+.wrd-hero[data-mood="sad"] .wrd-svg{transform:rotate(-3deg) translateY(4px)}
+
+@keyframes wrd-bob{50%{transform:translateY(-5px)}}
+@keyframes wrd-hop{35%{transform:translateY(-14px) scale(1.03)}70%{transform:translateY(0)}}
+@keyframes wrd-step{
+  25%{transform:translate(-7px,-6px) rotate(-3deg)}
+  75%{transform:translate(7px,-6px) rotate(3deg)}
+}
+
+.wrd-glow{animation:wrd-glow 2.6s var(--ease) infinite;transform-box:fill-box;transform-origin:center}
+@keyframes wrd-glow{50%{opacity:.62;transform:scale(1.04)}}
+.wrd-wings{animation:wrd-flap 3.4s var(--ease) infinite;transform-box:fill-box;transform-origin:center}
+@keyframes wrd-flap{50%{transform:scaleY(.9)}}
+
+/* ---------- Вход экранов ---------- */
+.scr-screen>*{animation:scr-in .24s var(--ease)}
+@keyframes scr-in{from{opacity:0;transform:translateY(10px)}}
+
+/* ---------- Титул ---------- */
+.scr-title h1{color:var(--lav-deep)}
+.scr-lead{color:var(--text-soft)}
+.scr-scene{
+  border:var(--stroke) solid var(--lav-soft);
+  border-radius:var(--r-scene);
+  box-shadow:var(--shadow-panel);
+}
+.scr-title-hero{width:200px}
+
+/* ---------- HUD игры ---------- */
+.game-hearts,.game-trail{
+  background:var(--panel);
+  border:var(--stroke) solid var(--lav-soft);
+  border-radius:var(--r-chip);
+  padding:10px 12px;
+  box-shadow:var(--shadow-panel);
+}
+.game-hero{
+  position:relative;
+  overflow:hidden;
+  width:140px;
+  height:152px;
+  display:flex;
+  align-items:flex-end;
+  justify-content:center;
+  background:linear-gradient(180deg,var(--sky-top),var(--sky-bottom));
+  border:var(--stroke) solid var(--lav-soft);
+  border-radius:var(--r-panel);
+  box-shadow:var(--shadow-panel);
+}
+.game-hero::before{
+  content:"";
+  position:absolute;left:-10%;right:-10%;bottom:-34%;
+  height:70%;
+  background:var(--hill-front);
+  border-radius:50% 50% 0 0;
+}
+.game-hero::after{
+  content:"";
+  position:absolute;left:10px;bottom:24px;
+  width:22px;height:34px;
+  background:var(--castle);
+  border:var(--stroke-hair) solid var(--ink);
+  border-radius:4px;
+  box-shadow:0 -12px 0 -4px var(--rose);
+}
+.game-hero .wrd-hero{
+  position:relative;
+  z-index:1;
+  width:88%;
+  margin:0 auto;
+}
+.game-controls .btn{flex:0 1 auto}
+
+/* ---------- Режимы ---------- */
+.scr-modes h2{color:var(--lav-deep)}
+.scr-mode:nth-child(1){border-top:8px solid var(--lav)}
+.scr-mode:nth-child(2){border-top:8px solid var(--turq)}
+.scr-mode:nth-child(3){border-top:8px solid var(--rose)}
+.scr-trailbar{
+  background:var(--panel);
+  border:var(--stroke) solid var(--lav-soft);
+  border-radius:var(--r-chip);
+  padding:10px 14px;
+  box-shadow:var(--shadow-panel);
+}
+
+/* ---------- Гардероб ---------- */
+.wrd-preview{
+  background:linear-gradient(180deg,var(--sky-top),var(--sky-bottom));
+  border:var(--stroke) solid var(--lav-soft);
+  border-radius:var(--r-panel);
+  padding:14px;
+  box-shadow:var(--shadow-panel);
+}
+.wrd-preview .wrd-hero{width:200px}
+.wrd-item.locked .wrd-icon{opacity:.5}
+
+/* ---------- Достижения ---------- */
+.ach-card.done{box-shadow:0 6px 0 rgba(239,169,59,.28)}
+.ach-badge.done{animation:ach-pop .3s var(--ease)}
+@keyframes ach-pop{from{transform:scale(.86)}}
+
+/* ---------- Замок ---------- */
+.scr-castle h2{color:var(--lav-deep)}
+.scr-pcard{background:linear-gradient(180deg,var(--panel),var(--cream))}
+.scr-princesses{align-items:start}
+
+/* ---------- Обучение ---------- */
+.scr-learn h2{color:var(--lav-deep)}
+.scr-learnrow{
+  background:var(--panel);
+  border:var(--stroke) solid var(--lav-soft);
+  border-radius:var(--r-panel);
+  padding:14px 16px;
+  box-shadow:var(--shadow-panel);
+}
+.scr-learn-pic{
+  background:var(--cream);
+  border:var(--stroke-hair) solid var(--lav-soft);
+  border-radius:var(--r-chip);
+}
+.scr-learntext{flex:1 1 auto}
+.scr-learnstep{font-size:var(--fs-h2);font-weight:700;color:var(--lav-deep)}
+.scr-learndesc{color:var(--text-soft)}
+
+/* ---------- Родителям ---------- */
+.scr-parents h2,.scr-parents h3{color:var(--lav-deep)}
+.scr-note{font-size:var(--fs-hint);color:var(--text-soft);max-width:760px}
+.scr-parents .btn.danger{align-self:flex-start}
+
+/* ---------- Адаптив экранов ---------- */
+@media (max-width:900px){
+  .scr-title-hero{width:160px}
+  .game-hero{width:120px;height:132px}
+}
+@media (max-width:560px){
+  .scr-learnrow{padding:12px}
+  .scr-title h1{font-size:24px}
+  .game-hero{width:104px;height:116px}
+}
