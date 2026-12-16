@@ -1,8 +1,10 @@
 /* ============================================================
-screens.js — оболочка и экраны (§8). Четырнадцатый <script>.
-Титул, режимы, игра, гардероб, достижения, замок, обучение,
-уголок родителей. Экранные подписки — util.on (offAll при смене),
-постоянная панель — нативно. Игровой экран монтируется один раз.
+   screens.js — оболочка и экраны (§8). Четырнадцатый <script>.
+   Титул, режимы, игра, гардероб, достижения, замок, обучение,
+   уголок родителей. Экранные подписки — util.on (offAll при смене),
+   постоянная панель — нативно. Игровой экран монтируется один раз.
+   Ход делается сразу по клику на клетку: тексты обучения и
+   родителей не упоминают подтверждение хода.
 ============================================================ */
 (function () {
 "use strict";
@@ -15,6 +17,7 @@ var currentId = null, currentApi = null;
 var gameHost = null, gameMounted = false, gameT0 = 0;
 var gameHeroApi = null, heroTimer = 0;
 var toastBox = null;
+
 /* ---------- Декоративная сцена ---------- */
 function sceneSvg() {
   var s = S("svg", { class: "scr-scene", viewBox: "0 0 960 220" });
@@ -90,12 +93,17 @@ function learnPic(step) {
     s.appendChild(S("circle", { cx: 195, cy: 40, r: 14, fill: "#5A4470", stroke: INK, "stroke-width": 2.5 }));
     s.appendChild(S("line", { x1: 182, y1: 40, x2: 170, y2: 40, stroke: "#FF5A5F", "stroke-width": 5, "stroke-linecap": "round" }));
   } else {
+    /* Ход сразу: фигура ушла со старой клетки по стрелке,
+       галочка — ход сделан, подтверждения нет. */
+    s.appendChild(S("circle", { cx: 45, cy: 40, r: 7, fill: INK, opacity: .25 }));
+    s.appendChild(S("line", { x1: 60, y1: 40, x2: 110, y2: 40, stroke: TURQ, "stroke-width": 5, "stroke-linecap": "round" }));
+    s.appendChild(S("path", { d: "M110,31 L126,40 L110,49 Z", fill: TURQ, stroke: INK, "stroke-width": 2, "stroke-linejoin": "round" }));
     s.appendChild(catGlyph(145, 42, 13));
-    s.appendChild(S("circle", { cx: 145, cy: 40, r: 22, fill: "none", stroke: "#EFA93B", "stroke-width": 3, "stroke-dasharray": "5 5" }));
     s.appendChild(S("path", { d: "M196,40 L206,50 L224,28", fill: "none", stroke: "#3DC96F", "stroke-width": 6, "stroke-linecap": "round", "stroke-linejoin": "round" }));
   }
   return s;
 }
+
 /* ---------- Тосты ---------- */
 function toast(text) {
   if (!toastBox) return;
@@ -104,6 +112,7 @@ function toast(text) {
   setTimeout(function () { t.classList.add("out"); }, 2200);
   setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 2600);
 }
+
 /* ---------- Герой рядом с доской ---------- */
 function ensureGameHero() {
   if (gameHeroApi || !gameHost) return;
@@ -118,6 +127,7 @@ function gameMood(m, back) {
   gameHeroApi.setMood(m);
   if (back) heroTimer = setTimeout(function () { if (gameHeroApi) gameHeroApi.setMood("idle"); }, 1400);
 }
+
 /* ---------- Панель ---------- */
 function updateHud() {
   if (hudStars) hudStars.textContent = "★ " + U.save.state.stars;
@@ -149,6 +159,7 @@ function buildShell() {
   app.appendChild(toastBox);
   U.audio.init(snd);
 }
+
 /* ---------- Экраны ---------- */
 function scrTitle() {
   var w = E("div", { class: "scr-title" });
@@ -193,9 +204,12 @@ function scrModes() {
       if (!U.modes.isUnlocked(m.id, U.save.state)) { U.audio.play("hint"); return; }
       U.audio.play("click");
       var fresh = U.save.state.modes[m.id];
+      var hadTask = !!U.game.state().task;
       U.save.update(function (s) { s.currentMode = m.id; });
       show("game");
-      U.game.start(m.id, fresh.level, null);
+      /* Если задачи ещё не было, show("game") уже стартовал её
+         тем же режимом и уровнем — второй makeTask не нужен. */
+      if (hadTask) U.game.start(m.id, fresh.level, null);
     });
     grid.appendChild(card);
   });
@@ -232,10 +246,10 @@ function scrCastle() {
 }
 function scrLearn() {
   var w = E("div", { class: "scr-learn" });
-  w.appendChild(E("h2", { text: "Три шага перед ходом" }));
+  w.appendChild(E("h2", { text: "Три шага: выбрал, проверил, пошёл" }));
   [["1. Выбери", "Нажми на свою фигуру — появятся кружки, куда можно пойти."],
    ["2. Котик подскажет", "Если ошибёшься, Котик откроет карту: красные кольца — клетки под боем огров, зелёные — под защитой наших."],
-   ["3. Ходи", "«Хожу!» доступна сразу: проверил сам или с Котиком — решаешь ты. Передумал — «Отмена»."]].forEach(function (s, i) {
+   ["3. Ходи", "Нажми на кружок — фигура пойдёт сразу. Хочешь другую фигуру — просто нажми на неё."]].forEach(function (s, i) {
     var row = E("div", { class: "scr-learnrow" });
     row.appendChild(learnPic(i));
     var tx = E("div", { class: "scr-learntext" });
@@ -254,7 +268,7 @@ function scrParents() {
   var acc = s.moves ? Math.round(s.safe / s.moves * 100) : 0;
   var w = E("div", { class: "scr-parents" });
   w.appendChild(E("h2", { text: "Уголок родителей" }));
-  w.appendChild(E("p", { class: "scr-lead", text: "Тренажёр тренирует не правила, а привычку: выбрал → проверил → подтвердил. Подсказка Котика в начале каждой задачи заблокирована и открывается после первого зевка: красные кольца — клетки под боем огров, зелёные — под защитой своих. До первой ошибки ребёнок смотрит на доску сам, поэтому привычка проверять вырастает из опыта, а не из принуждения." }));
+  w.appendChild(E("p", { class: "scr-lead", text: "Тренажёр тренирует не правила, а привычку: выбрал → проверил → пошёл. Подсказка Котика в начале каждой задачи заблокирована и открывается после первого зевка: красные кольца — клетки под боем огров, зелёные — под защитой своих. До первой ошибки ребёнок смотрит на доску сам, поэтому привычка проверять вырастает из опыта, а не из принуждения." }));
   var tbl = E("div", { class: "scr-stats" });
   [["Ходов", s.moves], ["Безопасных", s.safe], ["Зевков", s.blunders],
    ["Точность", acc + "%"], ["Подсказок Котика", s.lupa], ["Взятий", s.captures],
@@ -290,6 +304,7 @@ function scrParents() {
   }
   return { el: w };
 }
+
 /* ---------- Обёртка для экранов со своим API ---------- */
 function wrapApi(fn) {
   var host = E("div", { class: "scr-host" });
@@ -299,6 +314,7 @@ function wrapApi(fn) {
     destroy: function () { if (api && api.destroy) api.destroy(); }
   };
 }
+
 /* ---------- Навигация ---------- */
 function leaveGameTime() {
   window.clearTimeout(heroTimer);
