@@ -1,23 +1,28 @@
 /* ============================================================
-gen.js — генерация задач из реальных партий (§6). Шестой <script>.
-Развитие: дебют, почти полная доска, урок «выводи фигуры в центр».
-Защита/Охота: миттельшпиль, искомая фигура НЕ подсвечена.
-Охота может быть в два хода: первый ход забирает фигуру без
-размена, тихий ответ огра открывает вторую даровую добычу.
-Позиции рождаются розыгрышем от начальной расстановки.
+   gen.js — генерация задач из реальных партий (§6). Шестой <script>.
+   Развитие: дебют, почти полная доска, урок «выводи фигуры в центр».
+   Защита/Охота: миттельшпиль, искомая фигура НЕ подсвечена.
+   Охота может быть в два хода: первый ход забирает фигуру без
+   размена, тихий ответ огра открывает вторую даровую добычу.
+   Позиции рождаются розыгрышем от начальной расстановки.
+   Исключение генератора не валит UI: попытка режима обёрнута
+   в try/catch, дальше сертифицированный банк и аварийный выход.
 ============================================================ */
 (function () {
 "use strict";
 window.U = window.U || {};
 var CFG = U.config, C = U.chess, util = U.util;
 var N = C.SIZE, U_ = CFG.SIDE_U, O_ = CFG.SIDE_O;
-var START = "rnbqkbnrpppppppp................................................................PPPPPPPPRNBQKBNR u";
+/* Ровно 64 клетки + " u": 16 чёрных + 32 точки (4 пустых ряда) + 16 своих. */
+var START = "rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR u";
+
 function fileOf(i) { return C.fileOf(i); }
 function rankOf(i) { return C.rankOf(i); }
 function isRim(i) { var f = fileOf(i); return f === 0 || f === N - 1; }
 function isCenterFile(i) { var f = fileOf(i); return f >= 2 && f <= 5; }
 function forward(m) { return rankOf(m.to) < rankOf(m.from); }
 function homeRank(side) { return side === U_ ? 7 : 0; }
+
 /* ---------- Легальность и висящие фигуры ---------- */
 function legalPos(pos) {
   if (C.kingSq(pos, U_) < 0 || C.kingSq(pos, O_) < 0) return false;
@@ -40,6 +45,7 @@ function hangingSquares(pos, map, side) {
   return out;
 }
 function enemyHanging(pos, map) { return hangingSquares(pos, map, O_); }
+
 /* ---------- Розыгрыш партии от начальной расстановки ---------- */
 function scoreMove(pos, m, e, allowCaptures) {
   var p = pos.b[m.from], s = 0;
@@ -63,6 +69,7 @@ function scoreMove(pos, m, e, allowCaptures) {
 }
 function playout(rng, plies, allowCaptures) {
   var pos = C.fromStr(START);
+  if (!pos) return null;
   for (var i = 0; i < plies; i++) {
     var side = pos.turn;
     var ms = C.legalMoves(pos, side);
@@ -80,12 +87,13 @@ function playout(rng, plies, allowCaptures) {
   }
   return pos;
 }
+
 /* ---------- Развитие: дебют ---------- */
 function developTask(rng, level) {
   for (var a = 0; a < CFG.GEN_MAX_ATTEMPTS; a++) {
     var plies = 4 + 2 * rng.int(3);
     var pos = playout(rng, plies, false);
-    if (pos.turn !== U_ || !legalPos(pos)) continue;
+    if (!pos || pos.turn !== U_ || !legalPos(pos)) continue;
     var map = C.attackMap(pos);
     if (hangingSquares(pos, map, U_).length) continue;
     var good = [], traps = [];
@@ -104,10 +112,12 @@ function developTask(rng, level) {
   }
   return null;
 }
+
 /* ---------- Миттельшпиль: база с ходом огра ---------- */
 function middlegameBase(rng) {
   var plies = 13 + 2 * rng.int(6);
   var pos = playout(rng, plies, true);
+  if (!pos) return null;
   if (pos.turn !== O_) {
     var ms = C.legalMoves(pos, U_);
     if (ms.length) pos = C.applyMove(pos, ms[0]);
@@ -117,7 +127,7 @@ function middlegameBase(rng) {
 function shieldTask(rng, level) {
   for (var a = 0; a < CFG.GEN_MAX_ATTEMPTS; a++) {
     var base = middlegameBase(rng);
-    if (base.turn !== O_) continue;
+    if (!base || base.turn !== O_) continue;
     var ms = util.rng(rng.seed + a).shuffle(C.legalMoves(base, O_)).slice(0, 40);
     for (var k = 0; k < ms.length; k++) {
       var pos = C.applyMove(base, ms[k]);
@@ -152,7 +162,7 @@ function huntTask(rng, level) {
   var two = level >= 4 && rng.chance(0.5);
   for (var a = 0; a < CFG.GEN_MAX_ATTEMPTS; a++) {
     var base = middlegameBase(rng);
-    if (base.turn !== O_) continue;
+    if (!base || base.turn !== O_) continue;
     var ms = util.rng(rng.seed + a).shuffle(C.legalMoves(base, O_)).slice(0, 40);
     for (var k = 0; k < ms.length; k++) {
       var pos = C.applyMove(base, ms[k]);
@@ -170,7 +180,7 @@ function huntTask(rng, level) {
         var after0 = C.applyMove(pos, cap);
         var rep = util.rng(rng.seed + a + 7).shuffle(C.legalMoves(after0, O_)).slice(0, 30);
         for (var r = 0; r < rep.length; r++) {
-          if (rep[r].capture) continue;   // ответ огра не должен есть фигуру ребёнка
+          if (rep[r].capture) continue; /* ответ огра не должен есть фигуру ребёнка */
           var p1 = C.applyMove(after0, rep[r]);
           if (!legalPos(p1)) continue;
           var m1 = C.attackMap(p1);
@@ -189,6 +199,7 @@ function huntTask(rng, level) {
   }
   return null;
 }
+
 /* ---------- Сборка задачи ---------- */
 function finish(pos, mode, level, seed, good, traps, map, stage) {
   var hintMove = good[0] || null;
@@ -200,6 +211,7 @@ function finish(pos, mode, level, seed, good, traps, map, stage) {
     brief: mode
   };
 }
+
 /* ---------- Сертифицированный банк (аварийный) ---------- */
 var CERTIFIED = {
   develop: ["4k3/7b/8/8/8/8/4P3/1N2K3", "4k3/7b/8/8/8/8/1P2P3/1N2K3"],
@@ -252,16 +264,21 @@ function emergency(mode) {
   if (!v) v = { good: C.legalMoves(pos, U_).slice(0, 1), traps: [], map: map };
   return { pos: pos, res: v };
 }
+
 /* ---------- Задача ---------- */
 function makeTask(mode, level, seed) {
   var rng = util.rng(seed);
-  var t = mode === "develop" ? developTask(rng, level)
-        : mode === "shield" ? shieldTask(rng, level)
-        : huntTask(rng, level);
+  var t = null;
+  try {
+    t = mode === "develop" ? developTask(rng, level)
+      : mode === "shield" ? shieldTask(rng, level)
+      : huntTask(rng, level);
+  } catch (err) { t = null; }
   if (!t) {
     var bank = CERTIFIED[mode];
     for (var b = 0; b < bank.length && !t; b++) {
       var bp = C.fromStr(expand(bank[b]));
+      if (!bp) continue;
       var bv = validate(mode, bp, { guard: false, traps: 1 });
       if (bv) t = finish(bp, mode, level, seed, bv.good, bv.traps, bv.map, mode === "develop" ? "opening" : "middlegame");
     }
@@ -270,9 +287,13 @@ function makeTask(mode, level, seed) {
     var em = emergency(mode);
     t = finish(em.pos, mode, level, seed, em.res.good, em.res.traps, em.res.map, "middlegame");
   }
-  if (mode === "hunt" && !t.steps) { t.steps = [{ good: t.good, traps: t.traps, pos: t.pos, map: t.map }]; t.stepIndex = 0; }
+  if (mode === "hunt" && !t.steps) {
+    t.steps = [{ good: t.good, traps: t.traps, pos: t.pos, map: t.map }];
+    t.stepIndex = 0;
+  }
   return t;
 }
+
 /* ---------- Огр и наказание ---------- */
 function ogreMove(pos, mode, seed) {
   var rng = util.rng(seed);
@@ -301,6 +322,7 @@ function punishMove(pos, childEval) {
   });
   return caps[0];
 }
+
 U.gen = {
   makeTask: makeTask, ogreMove: ogreMove, punishMove: punishMove,
   validate: validate, hangingSquares: hangingSquares, legalPos: legalPos
