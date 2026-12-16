@@ -2,8 +2,9 @@
 gen.js — генерация задач из реальных партий (§6). Шестой <script>.
 Развитие: дебют, почти полная доска, урок «выводи фигуры в центр».
 Защита/Охота: миттельшпиль, искомая фигура НЕ подсвечена.
-Охота может быть в два хода. Позиции рождаются розыгрышем дебюта
-и миттельшпиля от начальной расстановки, поэтому легальны и естественны.
+Охота может быть в два хода: первый ход забирает фигуру без
+размена, тихий ответ огра открывает вторую даровую добычу.
+Позиции рождаются розыгрышем от начальной расстановки.
 ============================================================ */
 (function () {
 "use strict";
@@ -11,7 +12,6 @@ window.U = window.U || {};
 var CFG = U.config, C = U.chess, util = U.util;
 var N = C.SIZE, U_ = CFG.SIDE_U, O_ = CFG.SIDE_O;
 var START = "rnbqkbnrpppppppp................................................................PPPPPPPPRNBQKBNR u";
-function put(pos, f, r, t, s) { if (C.inB(f, r)) pos.b[C.idx(f, r)] = { t: t, s: s }; }
 function fileOf(i) { return C.fileOf(i); }
 function rankOf(i) { return C.rankOf(i); }
 function isRim(i) { var f = fileOf(i); return f === 0 || f === N - 1; }
@@ -108,7 +108,10 @@ function developTask(rng, level) {
 function middlegameBase(rng) {
   var plies = 13 + 2 * rng.int(6);
   var pos = playout(rng, plies, true);
-  if (pos.turn !== O_) pos = C.applyMove(pos, C.legalMoves(pos, U_)[0] || null) || pos;
+  if (pos.turn !== O_) {
+    var ms = C.legalMoves(pos, U_);
+    if (ms.length) pos = C.applyMove(pos, ms[0]);
+  }
   return pos;
 }
 function shieldTask(rng, level) {
@@ -141,7 +144,7 @@ function freeCapture(pos, map) {
   C.legalMoves(pos, U_).forEach(function (m) {
     if (!m.capture) return;
     var e = C.evaluateMove(pos, m, map);
-    if (!e.victimGuarded && e.moverSafe && !out) out = m;
+    if (!e.victimGuarded && e.moverSafe && !e.hanging.length && !out) out = m;
   });
   return out;
 }
@@ -167,6 +170,7 @@ function huntTask(rng, level) {
         var after0 = C.applyMove(pos, cap);
         var rep = util.rng(rng.seed + a + 7).shuffle(C.legalMoves(after0, O_)).slice(0, 30);
         for (var r = 0; r < rep.length; r++) {
+          if (rep[r].capture) continue;   // ответ огра не должен есть фигуру ребёнка
           var p1 = C.applyMove(after0, rep[r]);
           if (!legalPos(p1)) continue;
           var m1 = C.attackMap(p1);
