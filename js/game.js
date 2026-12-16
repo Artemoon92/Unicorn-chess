@@ -4,6 +4,8 @@ game.js — игровой цикл (§4–§9). Девятый <script>.
 оценка через modes.classify, наказание, миссия/награда.
 Подсказка Котика: карта угроз и защит по всей доске; в начале
 каждой задачи заблокирована, открывается после первого зевка.
+Охота может быть в два хода: тропа и звезда — за всю задачу.
+Искомые фигуры не подсвечиваются: ребёнок ищет их сам.
 ============================================================ */
 (function () {
 "use strict";
@@ -12,9 +14,9 @@ var CFG = U.config, C = U.chess, util = U.util, E = util.el, S = util.svg;
 var U_ = CFG.SIDE_U, O_ = CFG.SIDE_O;
 var INK = "#3A2E55", GOLD = "#FFD166", GOLDD = "#EFA93B", CREAM = "#FFF6E9";
 var START = {
-  develop: "Развивай фигуры, не подставляй!",
-  hunt: "Найди взятие!",
-  shield: "Спаси свою фигуру!"
+  develop: "Дебют: выводи коней и слонов в центр, не на край!",
+  hunt: "Найди незащищённую фигуру огра и забери!",
+  shield: "Найди свою фигуру под боем — защити или отступи!"
 };
 var root = null, board = null, els = {};
 var task = null, map = null, selected = -1, previewM = null;
@@ -32,16 +34,16 @@ function mood(m) { els.hero.dataset.mood = m; }
 function renderHearts() {
   els.hearts.textContent = "";
   for (var i = 0; i < CFG.HEARTS_PER_TASK; i++) {
-    els.hearts.appendChild(E("span", { class: "heart " + (i < hearts ? "" : " off"), text: "♥ " }));
+    els.hearts.appendChild(E("span", { class: "heart " + (i < hearts ? "" : "off"), text: "♥" }));
   }
 }
 function renderTrail() {
   var t = U.save.state.trail;
   els.trail.textContent = "";
   for (var i = 0; i < CFG.TRAIL_LENGTH; i++) {
-    els.trail.appendChild(E("span", { class: "trail-step " + (i < t ? " done " : "") }));
+    els.trail.appendChild(E("span", { class: "trail-step" + (i < t ? " done" : "") }));
   }
-  els.trail.appendChild(E("span", { class: "trail-tower ", text: "🏰 " }));
+  els.trail.appendChild(E("span", { class: "trail-tower", text: "🏰" }));
 }
 /* ---------- Задача ---------- */
 function start(mode, level, seed) {
@@ -50,6 +52,13 @@ function start(mode, level, seed) {
   level = level || U.save.state.modes[mode].level;
   seed = seed == null ? util.randSeed() : seed;
   task = U.gen.makeTask(mode, level, seed);
+  /* Защита плана охоты: ответ огра не должен есть фигуру ребёнка. */
+  if (task.steps) {
+    if (task.steps.length > 1 && task.steps[1].reply && task.steps[1].reply.capture) {
+      task.steps = [task.steps[0]];
+    }
+    task.stepIndex = 0;
+  }
   map = C.attackMap(task.pos);
   hearts = CFG.HEARTS_PER_TASK; errors = 0;
   kittyOpen = false; kitUsed = false;
@@ -61,6 +70,8 @@ function start(mode, level, seed) {
   if (C.inCheck(task.pos, U_)) {
     say("Шах! Защити короля.");
     board.mark({ target: C.kingSq(task.pos, U_) });
+  } else if (mode === "hunt" && task.steps && task.steps.length > 1) {
+    say("Охота в два хода: забери первую добычу!");
   } else {
     say(START[mode] || START.develop);
   }
@@ -150,21 +161,48 @@ function go() {
   return notGoal(verdict.msg);
 }
 function solved(e, m) {
+  var mid = task.steps && task.stepIndex < task.steps.length - 1;
   U.save.update(function (s) {
-    s.stats.safe++; s.stars++; s.streaks.clean++;
+    s.stats.safe++; s.streaks.clean++;
     if (!kitUsed) s.streaks.noLupa++; else s.streaks.noLupa = 0;
-    s.modes[task.mode].solved++;
-    s.trail = util.clamp(s.trail + CFG.STEP_SOLVED, CFG.TRAIL_MIN, CFG.TRAIL_LENGTH);
     if (m.capture) { s.eaten++; s.stats.captures++; }
+    if (!mid) {
+      s.stars++;
+      s.modes[task.mode].solved++;
+      s.trail = util.clamp(s.trail + CFG.STEP_SOLVED, CFG.TRAIL_MIN, CFG.TRAIL_LENGTH);
+    }
   });
-  if (hooks.solved) hooks.solved(task, e);
   if (U.achievements) U.achievements.track();
+  if (mid) {
+    mood("joy");
+    U.audio.play("sparkle");
+    say("Есть первая добыча! Огр отвечает…");
+    later(advanceStep, 900);
+    return;
+  }
+  if (hooks.solved) hooks.solved(task, e);
   mood("joy");
   U.audio.play("step");
   renderTrail();
   say("Верно! Шаг к башне.");
   if (U.save.state.trail >= CFG.TRAIL_LENGTH) return later(mission, 700);
   later(function () { start(task.mode, task.level, null); }, 900);
+}
+/* Второй ход двухходовой охоты: тихий ответ огра уже посчитан
+   генератором; показываем его стрелкой и открываем вторую добычу. */
+function advanceStep() {
+  task.stepIndex++;
+  var st = task.steps[task.stepIndex];
+  task.pos = st.pos; task.good = st.good; task.traps = st.traps;
+  task.map = st.map;
+  task.hint = st.good[0] ? { piece: st.good[0].from, square: st.good[0].to } : null;
+  map = C.attackMap(task.pos);
+  board.render(task.pos);
+  resetRitual();
+  if (st.reply) board.lines(st.reply.to, [st.reply.from], []);
+  U.audio.play("back");
+  mood("idle");
+  say("Огр ответил. Теперь забери вторую фигуру!");
 }
 function notGoal(msg) {
   errors++;
@@ -220,13 +258,13 @@ function blunder(e, m) {
 }
 /* ---------- Сундук ---------- */
 function chestArt() {
-  var art = S("svg", { class: "chest-art ", viewBox: "0 0 120 96 " });
+  var art = S("svg", { class: "chest-art", viewBox: "0 0 120 96" });
   var body = S("g");
   body.appendChild(S("rect", { x: 14, y: 40, width: 92, height: 46, rx: 8, fill: GOLD, stroke: INK, "stroke-width": 3 }));
   body.appendChild(S("rect", { x: 17, y: 58, width: 86, height: 8, fill: GOLDD }));
   body.appendChild(S("rect", { x: 52, y: 52, width: 16, height: 18, rx: 3, fill: CREAM, stroke: INK, "stroke-width": 2.5 }));
   body.appendChild(S("circle", { cx: 60, cy: 61, r: 2.6, fill: INK }));
-  var lid = S("g", { class: "chest-lid " });
+  var lid = S("g", { class: "chest-lid" });
   lid.appendChild(S("path", { d: "M14,40 L14,30 A46,26 0 0 1 106,30 L106,40 Z", fill: GOLDD, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" }));
   lid.appendChild(S("path", { d: "M22,32 A40,20 0 0 1 98,32", fill: "none", stroke: GOLD, "stroke-width": 4, "stroke-linecap": "round" }));
   art.appendChild(body);
@@ -237,7 +275,7 @@ function chestArt() {
 function showItem(item) {
   els.chestItem.textContent = "";
   if (!item) return;
-  var svg = S("svg", { class: "chest-item-art ", viewBox: "20 0 160 200 " });
+  var svg = S("svg", { class: "chest-item-art", viewBox: "20 0 160 200" });
   svg.appendChild(U.wardrobe.decoGroup(item.id));
   els.chestItem.appendChild(svg);
   els.chestItem.style.opacity = "0";
