@@ -1,11 +1,13 @@
 /* ============================================================
-game.js — игровой цикл (§4–§9). Девятый <script>.
-Владелец игрового экрана: доска + HUD + сундук. Ритуал хода,
-оценка через modes.classify, наказание, миссия/награда.
-Подсказка Котика: карта угроз и защит по всей доске; в начале
-каждой задачи заблокирована, открывается после первого зевка.
-Охота может быть в два хода: тропа и звезда — за всю задачу.
-Искомые фигуры не подсвечиваются: ребёнок ищет их сам.
+   game.js — игровой цикл (§4–§9). Девятый <script>.
+   Владелец игрового экрана: доска + HUD + сундук.
+   Ход делается сразу по клику на клетку или перетаскиванием —
+   подтверждения хода нет. Оценка через modes.classify,
+   наказание, миссия/награда.
+   Подсказка Котика: карта угроз и защит по всей доске; в начале
+   каждой задачи заблокирована, открывается после первого зевка.
+   Охота может быть в два хода: тропа и звезда — за всю задачу.
+   Искомые фигуры не подсвечиваются: ребёнок ищет их сам.
 ============================================================ */
 (function () {
 "use strict";
@@ -19,22 +21,24 @@ var START = {
   shield: "Найди свою фигуру под боем — защити или отступи!"
 };
 var root = null, board = null, els = {};
-var task = null, map = null, selected = -1, previewM = null;
+var task = null, map = null, selected = -1;
 var phase = "idle", hearts = CFG.HEARTS_PER_TASK, errors = 0;
 /* Подсказка Котика: открыта ли (после первого зевка в задаче),
    показана ли карта сейчас, пользовались ли ей в этой задаче. */
 var kittyOpen = false, kittyShown = false, kitUsed = false;
 var timers = [];
 var hooks = { solved: null, blunder: null, mission: null };
+
 function later(fn, ms) { var id = setTimeout(fn, ms); timers.push(id); return id; }
 function clearTimers() { timers.forEach(clearTimeout); timers.length = 0; }
 function say(t) { els.status.textContent = t; }
 function mood(m) { els.hero.dataset.mood = m; }
+
 /* ---------- HUD ---------- */
 function renderHearts() {
   els.hearts.textContent = "";
   for (var i = 0; i < CFG.HEARTS_PER_TASK; i++) {
-    els.hearts.appendChild(E("span", { class: "heart " + (i < hearts ? "" : "off"), text: "♥" }));
+    els.hearts.appendChild(E("span", { class: "heart" + (i < hearts ? "" : " off"), text: "♥" }));
   }
 }
 function renderTrail() {
@@ -45,6 +49,7 @@ function renderTrail() {
   }
   els.trail.appendChild(E("span", { class: "trail-tower", text: "🏰" }));
 }
+
 /* ---------- Задача ---------- */
 function start(mode, level, seed) {
   clearTimers();
@@ -77,26 +82,24 @@ function start(mode, level, seed) {
   }
 }
 function resetRitual() {
-  phase = "idle"; selected = -1; previewM = null;
+  phase = "idle"; selected = -1;
   kittyShown = false;
   board.clearGhost(); board.clearLines(); board.threats(null);
   board.setMoves([]); board.select(-1); board.mark({});
   board.setInteractive(true);
-  els.go.disabled = true; els.cancel.disabled = true;
   els.kitty.disabled = !kittyOpen;
 }
-/* ---------- Ввод доски ---------- */
+
+/* ---------- Ввод доски ----------
+   Клик по своей фигуре — выбор и кружки ходов.
+   Клик по кружку — ход выполняется сразу. */
 function onCell(i) {
   if (phase === "anim" || phase === "reward" || !task) return;
   var p = task.pos.b[i];
-  if (phase === "preview") {
-    if (p && p.s === U_) { cancelPreview(); selectPiece(i); }
-    return;
-  }
   if (p && p.s === U_) { selectPiece(i); return; }
   if (selected >= 0) {
     var m = C.legalFrom(task.pos, selected).filter(function (x) { return x.to === i; })[0];
-    if (m) { preview(m); return; }
+    if (m) { doMove(m); return; }
   }
   board.select(-1); board.setMoves([]); selected = -1;
 }
@@ -106,20 +109,7 @@ function selectPiece(i) {
   board.setMoves(C.legalFrom(task.pos, i));
   say("Куда пойдёт?");
 }
-function preview(m) {
-  previewM = m; phase = "preview";
-  board.ghost(m); board.setMoves([]);
-  els.cancel.disabled = false;
-  els.go.disabled = false;
-  say(kittyOpen ? "Проверь и ходи. Котик рядом." : "Проверь и ходи.");
-  mood("idle");
-}
-function cancelPreview() {
-  previewM = null; phase = "idle";
-  board.clearGhost(); board.clearLines();
-  els.go.disabled = true; els.cancel.disabled = true;
-  say("Выбери фигуру.");
-}
+
 /* ---------- Подсказка Котика ----------
    Карта угроз и защит по всей доске. Заблокирована в начале
    задачи, открывается первым зевком; повторное нажатие прячет. */
@@ -138,16 +128,16 @@ function kitty() {
   U.audio.play("sparkle");
   say("Красные клетки бьют огры, зелёные — защищают наши.");
 }
-/* ---------- Подтверждение хода ---------- */
+
+/* ---------- Ход ---------- */
 function cellCenter(i) {
   var grid = els.boardWrap.querySelector(".brd-grid") || els.boardWrap;
   var rect = grid.getBoundingClientRect();
   var cw = rect.width / 8, ch = rect.height / 8;
   return [rect.left + (C.fileOf(i) + .5) * cw, rect.top + (C.rankOf(i) + .5) * ch];
 }
-function go() {
-  if (phase !== "preview" || !previewM || els.go.disabled) return;
-  var m = previewM, e = C.evaluateMove(task.pos, m, map);
+function doMove(m) {
+  var e = C.evaluateMove(task.pos, m, map);
   var verdict = U.modes.classify(task, m, e);
   phase = "anim";
   board.setInteractive(false);
@@ -240,7 +230,9 @@ function blunder(e, m) {
       U.audio.play("chomp");
       U.fx.crumbs.apply(null, cellCenter(pm.to));
     }, 520);
-  } else say("Огр забрал фигуру!");
+  } else {
+    say("Огр чуть не съел фигуру! Проверь защиту.");
+  }
   later(function () {
     var softRestart = hearts <= 0;
     if (softRestart) {
@@ -256,6 +248,7 @@ function blunder(e, m) {
     if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
   }, 1500);
 }
+
 /* ---------- Сундук ---------- */
 function chestArt() {
   var art = S("svg", { class: "chest-art", viewBox: "0 0 120 96" });
@@ -330,9 +323,11 @@ function openChest() {
   }, 700);
 }
 function nextMission() {
+  if (!task) return;
   els.chest.classList.add("hidden");
   start(task.mode, U.save.state.modes[task.mode].level, null);
 }
+
 /* ---------- Монтирование ---------- */
 function mount(container) {
   if (root) return api;
@@ -341,11 +336,7 @@ function mount(container) {
   els.boardWrap = E("div", { class: "game-board" });
   var controls = E("div", { class: "game-controls" });
   els.kitty = E("button", { class: "btn", type: "button", text: "Котик", disabled: true });
-  els.go = E("button", { class: "btn go", type: "button", text: "Хожу!", disabled: true });
-  els.cancel = E("button", { class: "btn", type: "button", text: "Отмена", disabled: true });
   controls.appendChild(els.kitty);
-  controls.appendChild(els.go);
-  controls.appendChild(els.cancel);
   els.status = E("div", { class: "game-status" });
   left.appendChild(els.boardWrap);
   left.appendChild(controls);
@@ -377,10 +368,8 @@ function mount(container) {
   container.appendChild(root);
   board = U.board.mount(els.boardWrap, { onCell: onCell });
   els.kitty.addEventListener("click", kitty);
-  els.go.addEventListener("click", go);
-  els.cancel.addEventListener("click", cancelPreview);
-  again.addEventListener("click", function () { start(task.mode, task.level, task.seed); });
-  restart.addEventListener("click", function () { start(task.mode, task.level, null); });
+  again.addEventListener("click", function () { if (task) start(task.mode, task.level, task.seed); });
+  restart.addEventListener("click", function () { if (task) start(task.mode, task.level, null); });
   els.chestOpen.addEventListener("click", openChest);
   els.chestNext.addEventListener("click", nextMission);
   return api;
