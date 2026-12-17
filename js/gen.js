@@ -5,10 +5,16 @@
    двухходовой охоте — лучший тихий ход движка; если лучший ход
    движка — взятие, тихий ответ подбирается перебором. Без
    движка — прежняя эвристика, игра не падает.
+   Партия не перезапускается с начала на каждой попытке: она
+   продолжается сегментами вглубь, дебютные ходы не оплачиваются
+   повторно.
+   БЮДЖЕТ СЧИТАЕТСЯ В ХОДАХ, НЕ ВО ВРЕМЕНИ: обрезка по часам
+   делала результат зависимым от нагрузки машины и ломала
+   «Ещё раз». Одинаковый сид → одинаковая работа → та же задача.
    Развитие: дебют, урок «выводи фигуры в центр». Охота/Щит:
    миттельшпиль, искомая фигура НЕ подсвечена. Исключение
    генератора не валит UI: попытка режима в try/catch, дальше
-   сертифицированный банк и аварийный выход. Сид воспроизводим.
+   сертифицированный банк и аварийный выход.
    Константы ENGINE_* переедут в config на шаге config.
    ============================================================ */
 (function () {
@@ -20,9 +26,8 @@ var N = C.SIZE, U_ = CFG.SIDE_U, O_ = CFG.SIDE_O;
 var START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 var PLAY_LEVEL = 1;      /* слабый уровень розыгрыша */
 var REPLY_LEVEL = 2;     /* ответ огра чуть сильнее */
-var ENGINE_GAMES = 5;    /* партий с движком на задачу */
+var ENGINE_GAMES = 4;    /* партий с движком на задачу */
 var HEUR_GAMES = 40;     /* партий эвристикой (без движка) */
-var TIME_BUDGET_MS = 1500;
 
 function engineOn() { return !!(U.engine && U.engine.available()); }
 function fileOf(i) { return C.fileOf(i); }
@@ -89,25 +94,22 @@ function pickHeuristic(pos, rng, allowCaptures) {
   return best;
 }
 
-/* ---------- Розыгрыш партии: движок, иначе эвристика ----------
-   Возвращает снимки позиций с ходом ребёнка, прошедшие legalPos.
+/* ---------- Сегмент партии: движок, иначе эвристика ----------
+   Дописывает в snaps позиции с ходом ребёнка, прошедшие legalPos.
    Партия не прерывается на шахе — такие позиции просто не годятся
-   в задачи, игра продолжается до естественного конца. */
-function playGame(rng, plies, useEngine) {
-  var pos = C.fromStr(START_FEN);
-  var snaps = [];
-  if (!pos) return snaps;
+   в задачи. Возвращает конечную позицию или null, если ходов нет
+   (мат/пат) — партия окончена. Никаких часов: только счёт ходов. */
+function playSegment(pos, startPly, plies, rng, useEngine, snaps) {
   for (var i = 0; i < plies; i++) {
-    var st = C.status(pos);
-    if (st.mate || st.stalemate) break;
     var m = null;
     if (useEngine) m = U.engine.bestMove(pos, PLAY_LEVEL, rng);
-    if (!m) m = pickHeuristic(pos, rng, i >= 6);
-    if (!m) break;
+    if (!m) m = pickHeuristic(pos, rng, startPly + i >= 6);
+    if (!m) return null;
     pos = C.applyMove(pos, m);
-    if (pos.turn === U_ && legalPos(pos)) snaps.push({ pos: pos, ply: i + 1 });
+    var ply = startPly + i + 1;
+    if (pos.turn === U_ && legalPos(pos)) snaps.push({ pos: pos, ply: ply, done: false });
   }
-  return snaps;
+  return pos;
 }
 
 /* ---------- Мотивы ---------- */
@@ -135,85 +137,102 @@ function shieldAt(pos, level, rng) {
   C.legalMoves(pos, U_).forEach(function (m) {
     var e = C.evaluateMove(pos, m, map);
     var resolves = hang.every(function (h) { return e.hanging.indexOf(h) < 0; });
-    if (!e.hanging.length && resolves && (e.moverSafe || e.moverGuarded)) good.push(m);
+    /* Решение не должно быть зевком по classify: взятие в защищённую
+       клетку, где нашу фигуру побьют, — не спасение, а размен. */
+    var notBlunderCap = !(m.capture && e.victimGuarded && e.moverAttacked);
+    if (!e.hanging.length && resolves && (e.moverSafe || e.moverGuarded) && notBlunderCap) good.push(m);
     if (e.hanging.length && hang.indexOf(m.from) >= 0) traps.push(m);
   });
   if (good.length && traps.length) return finish(pos, "shield", level, rng.seed, good, traps, map, "middlegame");
   return null;
 }
-function freeCapture(pos, map) {
-  var out = null;
-  C.legalMoves(pos, U_).forEach(function (m) {
-    if (!m.capture) return;
-    var e = C.evaluateMove(pos, m, map);
-    if (!e.victimGuarded && e.moverSafe && !e.hanging.length && !out) out = m;
-  });
-  return out;
-}
-function guardedCaptures(pos, map) {
-  return C.legalMoves(pos, U_).filter(function (m) {
-    return m.capture && C.evaluateMove(pos, m, map).victimGuarded;
-  });
-}
-function secondStep(after0, rep, rng) {
-  if (!rep || rep.capture) return null;
-  var p1 = C.applyMove(after0, rep);
-  if (!legalPos(p1)) return null;
-  var m1 = C.attackMap(p1);
-  if (enemyHanging(p1, m1).length !== 1 || hangingSquares(p1, m1, U_).length) return null;
-  var cap1 = freeCapture(p1, m1);
-  if (!cap1) return null;
-  return { good: [cap1], traps: guardedCaptures(p1, m1), pos: p1, map: m1, reply: rep };
-}
+/* Охота: один проход по ходам собирает и даровое взятие, и ловушку. */
 function huntAt(pos, level, rng) {
   var map = C.attackMap(pos);
   if (enemyHanging(pos, map).length !== 1 || hangingSquares(pos, map, U_).length) return null;
-  var cap = freeCapture(pos, map);
-  if (!cap) return null;
-  var steps = [{ good: [cap], traps: guardedCaptures(pos, map), pos: pos, map: map }];
+  var cap = null, traps = [];
+  C.legalMoves(pos, U_).forEach(function (m) {
+    if (!m.capture) return;
+    var e = C.evaluateMove(pos, m, map);
+    if (e.victimGuarded) { traps.push(m); return; }
+    if (!cap && e.moverSafe && !e.hanging.length) cap = m;
+  });
+  if (!cap || !traps.length) return null;   /* задача обязана иметь ловушку */
+  var steps = [{ good: [cap], traps: traps, pos: pos, map: map }];
   if (level >= 4 && rng.chance(0.5)) {
     var after0 = C.applyMove(pos, cap);
     var rep = engineOn() ? U.engine.quietMove(after0, REPLY_LEVEL, rng) : null;
-    var st = rep ? secondStep(after0, rep, rng) : null;
+    var st = rep ? secondStep(after0, rep) : null;
     if (!st) {
       var reps = util.rng(rng.seed + 7).shuffle(C.legalMoves(after0, O_)).slice(0, 30);
       for (var r = 0; r < reps.length; r++) {
-        st = secondStep(after0, reps[r], rng);
+        st = secondStep(after0, reps[r]);
         if (st) break;
       }
     }
     if (st) steps.push(st);
   }
-  var t = finish(pos, "hunt", level, rng.seed, [cap], steps[0].traps, map, "middlegame");
+  var t = finish(pos, "hunt", level, rng.seed, [cap], traps, map, "middlegame");
   t.steps = steps;
   t.stepIndex = 0;
   return t;
 }
+function secondStep(after0, rep) {
+  if (!rep || rep.capture) return null;
+  var p1 = C.applyMove(after0, rep);
+  if (!legalPos(p1)) return null;
+  var m1 = C.attackMap(p1);
+  if (enemyHanging(p1, m1).length !== 1 || hangingSquares(p1, m1, U_).length) return null;
+  var cap1 = null, traps1 = [];
+  C.legalMoves(p1, U_).forEach(function (m) {
+    if (!m.capture) return;
+    var e = C.evaluateMove(p1, m, m1);
+    if (e.victimGuarded) { traps1.push(m); return; }
+    if (!cap1 && e.moverSafe && !e.hanging.length) cap1 = m;
+  });
+  if (!cap1) return null;
+  return { good: [cap1], traps: traps1, pos: p1, map: m1, reply: rep };
+}
 
-/* ---------- Поиск по партиям ---------- */
-function taskFromGames(rng, level, plies, minPly, at) {
-  var t0 = Date.now();
+/* ---------- Поиск: партии продолжаются вглубь, не сызнова ----------
+   Каждая партия доигрывается сегментами до maxPlies; новые снимки
+   проверяются сразу, уже проверенные не пересматриваются. Общий
+   бюджет workBudget — число сыгранных ходов на задачу, одинаковое
+   при любом седе и любой скорости машины. */
+function taskFromGames(rng, level, segPlies, minPly, at, maxPlies, workBudget) {
   var useEngine = engineOn();
   var games = useEngine ? ENGINE_GAMES : HEUR_GAMES;
+  var spent = 0;
   for (var g = 0; g < games; g++) {
-    if (Date.now() - t0 > TIME_BUDGET_MS) break;
-    var snaps = playGame(rng, plies, useEngine);
-    for (var s = 0; s < snaps.length; s++) {
-      if (snaps[s].ply < minPly) continue;
-      var t = at(snaps[s].pos, level, rng);
-      if (t) return t;
+    if (spent >= workBudget) break;
+    var pos = C.fromStr(START_FEN);
+    if (!pos) break;
+    var ply = 0, snaps = [];
+    while (pos && ply < maxPlies && spent < workBudget) {
+      var seg = Math.min(segPlies, maxPlies - ply, workBudget - spent);
+      pos = playSegment(pos, ply, seg, rng, useEngine, snaps);
+      ply += seg;
+      spent += seg;
+      for (var s = 0; s < snaps.length; s++) {
+        var sn = snaps[s];
+        if (sn.done || sn.ply < minPly) continue;
+        sn.done = true;
+        var t = at(sn.pos, level, rng);
+        if (t) return t;
+      }
+      if (!pos) break;
     }
   }
   return null;
 }
 function developTask(rng, level) {
-  return taskFromGames(rng, level, 12, 4, developAt);
+  return taskFromGames(rng, level, 12, 4, developAt, 12, 48);
 }
 function shieldTask(rng, level) {
-  return taskFromGames(rng, level, 26, 8, shieldAt);
+  return taskFromGames(rng, level, 20, 8, shieldAt, 32, 96);
 }
 function huntTask(rng, level) {
-  return taskFromGames(rng, level, 26, 8, huntAt);
+  return taskFromGames(rng, level, 20, 8, huntAt, 40, 120);
 }
 
 /* ---------- Сборка задачи ---------- */
@@ -269,7 +288,8 @@ function validate(mode, pos, ramp) {
       if (m.capture && e.victimGuarded) traps.push(m);
     } else {
       var resolves = hang.every(function (h) { return e.hanging.indexOf(h) < 0; });
-      if (!e.hanging.length && resolves && (e.moverSafe || e.moverGuarded)) good.push(m);
+      var notBlunderCap = !(m.capture && e.victimGuarded && e.moverAttacked);
+      if (!e.hanging.length && resolves && (e.moverSafe || e.moverGuarded) && notBlunderCap) good.push(m);
       if (e.hanging.length && hang.indexOf(m.from) >= 0) traps.push(m);
     }
   });
