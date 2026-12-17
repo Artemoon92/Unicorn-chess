@@ -22,7 +22,22 @@
      к верху овала, а плащ и крылья вываливались за него.
    • Повторный сундук сбрасывает переход без обратного проигрывания.
    • В подписи награды — редкость (редкое/особое).
-   Экран, огр и анимации — Э4–Э6, здесь не менялись.
+
+   Блок A (третья правка):
+   • Колонка огра (.game-ogre) и компактный значок на узком окне:
+     matchMedia 900 px, подписка нативная (постоянная), снимается
+     в destroy. В покое огр неподвижен.
+   • Плашка контекста «тропа · уровень N» над доской.
+   • Кнопка «Подсказка» с замком и подписью «откроется после
+     первой ошибки»; замок и подпись уходят, когда подсказка открыта.
+   • Настроение кота — один путь: mood() через героя, которого
+     передаёт screens (setHeroApi). Мёртвая запись на .game-hero убрана.
+   • Реакции огра только после хода ребёнка: злость на верный ход,
+     хохот на зевок, усмешка на «не цель». Возврат в покой по таймеру
+     из общего списка: старт задачи чистит таймеры и гасит реакцию.
+   • Звуки огра ogreLaugh/ogreGrowl/ogreSmirk появятся шагом audio.js;
+     до этого play() тихо пропускает незнакомые имена.
+   • Тайминги 520/1500/800/900/900/700 не менялись — они шага B.
 ============================================================ */
 (function () {
 "use strict";
@@ -43,11 +58,34 @@ var phase = "idle", hearts = CFG.HEARTS_PER_TASK, errors = 0;
 var kittyOpen = false, kittyShown = false, kitUsed = false;
 var timers = [];
 var hooks = { solved: null, blunder: null, mission: null };
+/* Один путь настроения: героя передаёт screens через setHeroApi. */
+var heroApi = null, heroTimer = 0;
+/* Огр: реакции только по событиям хода, возврат в покой по таймеру. */
+var ogreApi = null, ogreTimer = 0;
+var mql = null, mqlFn = null;
 
 function later(fn, ms) { var id = setTimeout(fn, ms); timers.push(id); return id; }
 function clearTimers() { timers.forEach(clearTimeout); timers.length = 0; }
 function say(t) { els.status.textContent = t; }
-function mood(m) { els.hero.dataset.mood = m; }
+function mood(m, back) {
+  if (!heroApi) return;
+  clearTimeout(heroTimer);
+  heroApi.setMood(m);
+  if (back) heroTimer = setTimeout(function () { if (heroApi) heroApi.setMood("idle"); }, 1400);
+}
+function ogreReact(m, ms, sound) {
+  if (!ogreApi) return;
+  if (ogreTimer) clearTimeout(ogreTimer);
+  ogreApi.setMood(m);
+  if (sound) U.audio.play(sound);
+  ogreTimer = later(function () { ogreTimer = 0; if (ogreApi) ogreApi.setMood("idle"); }, ms);
+}
+function syncCompact() {
+  if (!mql || !els.ogre) return;
+  var on = mql.matches;
+  if (ogreApi) ogreApi.setCompact(on);
+  els.ogre.classList.toggle("compact", on);
+}
 
 /* ---------- HUD ---------- */
 function renderHearts() {
@@ -64,10 +102,21 @@ function renderTrail() {
   }
   els.trail.appendChild(E("span", { class: "trail-tower", text: "🏰" }));
 }
+function renderCtx() {
+  var m = U.modes.get(task.mode);
+  els.ctx.textContent = (m ? m.kid : task.mode) + " · уровень " + task.level;
+}
+function syncHint() {
+  els.hintBtn.disabled = !kittyOpen;
+  els.hintLock.style.display = kittyOpen ? "none" : "";
+  els.hintNote.style.display = kittyOpen ? "none" : "";
+}
 
 /* ---------- Задача ---------- */
 function start(mode, level, seed) {
   clearTimers();
+  if (ogreApi) ogreApi.setMood("idle");
+  ogreTimer = 0;
   mode = mode || U.save.state.currentMode;
   level = level || U.save.state.modes[mode].level;
   seed = seed == null ? util.randSeed() : seed;
@@ -85,7 +134,7 @@ function start(mode, level, seed) {
   U.save.update(function (s) { s.currentMode = mode; });
   resetRitual();
   board.render(task.pos);
-  renderHearts(); renderTrail();
+  renderHearts(); renderTrail(); renderCtx();
   mood("idle");
   if (C.inCheck(task.pos, U_)) {
     say("Шах! Защити короля.");
@@ -102,7 +151,7 @@ function resetRitual() {
   board.clearGhost(); board.clearLines(); board.threats(null);
   board.setMoves([]); board.select(-1); board.mark({});
   board.setInteractive(true);
-  els.kitty.disabled = !kittyOpen;
+  syncHint();
 }
 
 /* ---------- Ввод доски ----------
@@ -167,6 +216,7 @@ function doMove(m) {
 }
 function solved(e, m) {
   var mid = task.steps && task.stepIndex < task.steps.length - 1;
+  ogreReact("angry", 700, "ogreGrowl");
   U.save.update(function (s) {
     s.stats.safe++; s.streaks.clean++;
     if (!kitUsed) s.streaks.noHint++; else s.streaks.noHint = 0;
@@ -188,14 +238,14 @@ function solved(e, m) {
   });
   if (U.achievements) U.achievements.track();
   if (mid) {
-    mood("joy");
+    mood("joy", true);
     U.audio.play("sparkle");
     say("Есть первая добыча! Огр отвечает…");
     later(advanceStep, 900);
     return;
   }
   if (hooks.solved) hooks.solved(task, e);
-  mood("joy");
+  mood("joy", true);
   U.audio.play("step");
   renderTrail();
   say("Верно! Шаг к башне.");
@@ -220,6 +270,7 @@ function advanceStep() {
 }
 function notGoal(msg) {
   errors++;
+  ogreReact("smirk", 600, "ogreSmirk");
   U.audio.play("hint");
   mood("idle");
   say(msg || "Хорошо, но найдём лучше.");
@@ -234,6 +285,8 @@ function blunder(e, m) {
   hearts--; errors++;
   var justUnlocked = false;
   if (!kittyOpen) { kittyOpen = true; justUnlocked = true; }
+  syncHint();
+  ogreReact("laugh", 900, "ogreLaugh");
   U.save.update(function (s) {
     s.stats.blunders++; s.streaks.clean = 0; s.streaks.noHint = 0;
     s.modes[task.mode].blunders++;
@@ -241,7 +294,7 @@ function blunder(e, m) {
   });
   if (hooks.blunder) hooks.blunder(task, e);
   renderHearts(); renderTrail();
-  mood("sad");
+  mood("sad", true);
   U.audio.play("heart");
   U.fx.heartBreak.apply(null, cellCenter(m.to));
   U.fx.shake(els.boardWrap, 6, 320);
@@ -371,16 +424,34 @@ function nextMission() {
   start(task.mode, U.save.state.modes[task.mode].level, null);
 }
 
+/* ---------- Замок подсказки ---------- */
+function lockSvg() {
+  var s = S("svg", { class: "hint-lock", viewBox: "0 0 20 20", "aria-hidden": "true" });
+  s.appendChild(S("path", { d: "M6,9 V6 a4,4 0 0 1 8,0 V9", fill: "none", stroke: INK, "stroke-width": 2.4, "stroke-linecap": "round" }));
+  s.appendChild(S("rect", { x: 4, y: 9, width: 12, height: 9, rx: 2, fill: GOLD, stroke: INK, "stroke-width": 2 }));
+  s.appendChild(S("circle", { cx: 10, cy: 13.5, r: 1.6, fill: INK }));
+  return s;
+}
+
 /* ---------- Монтирование ---------- */
 function mount(container) {
   if (root) return api;
   root = E("div", { class: "game" });
   var left = E("div", { class: "game-left" });
+  els.ctx = E("div", { class: "game-ctx" });
   els.boardWrap = E("div", { class: "game-board" });
   var controls = E("div", { class: "game-controls" });
-  els.kitty = E("button", { class: "btn", type: "button", text: "Котик", disabled: true });
-  controls.appendChild(els.kitty);
+  var hintbox = E("div", { class: "game-hintbox" });
+  els.hintBtn = E("button", { class: "btn game-hint", type: "button", disabled: true });
+  els.hintLock = lockSvg();
+  els.hintBtn.appendChild(els.hintLock);
+  els.hintBtn.appendChild(E("span", { class: "hint-label", text: "Подсказка" }));
+  els.hintNote = E("div", { class: "game-hintnote", text: "откроется после первой ошибки" });
+  hintbox.appendChild(els.hintBtn);
+  hintbox.appendChild(els.hintNote);
+  controls.appendChild(hintbox);
   els.status = E("div", { class: "game-status" });
+  left.appendChild(els.ctx);
   left.appendChild(els.boardWrap);
   left.appendChild(controls);
   left.appendChild(els.status);
@@ -395,6 +466,10 @@ function mount(container) {
   right.appendChild(els.hero);
   right.appendChild(again);
   right.appendChild(restart);
+  /* Огр: отдельная колонка. Пока layout.css не разложил три колонки,
+     узел стоит третьим и не ломает прежнюю двухколоночную сетку. */
+  els.ogre = E("div", { class: "game-ogre" });
+  ogreApi = U.characters.mountOgre(els.ogre);
   els.chest = E("div", { class: "game-chest hidden" });
   els.chest.appendChild(chestArt());
   els.chestItem = E("div", { class: "chest-item" });
@@ -407,18 +482,33 @@ function mount(container) {
   els.chest.appendChild(els.chestNext);
   root.appendChild(left);
   root.appendChild(right);
+  root.appendChild(els.ogre);
   root.appendChild(els.chest);
   container.appendChild(root);
   board = U.board.mount(els.boardWrap, { onCell: onCell });
-  els.kitty.addEventListener("click", kitty);
+  els.hintBtn.addEventListener("click", kitty);
   again.addEventListener("click", function () { if (task) start(task.mode, task.level, task.seed); });
   restart.addEventListener("click", function () { if (task) start(task.mode, task.level, null); });
   els.chestOpen.addEventListener("click", openChest);
   els.chestNext.addEventListener("click", nextMission);
+  /* Постоянная подписка на ширину окна — нативно, снимается в destroy. */
+  mql = window.matchMedia("(max-width:900px)");
+  mqlFn = syncCompact;
+  if (mql.addEventListener) mql.addEventListener("change", mqlFn);
+  else if (mql.addListener) mql.addListener(mqlFn);
+  syncCompact();
   return api;
 }
 function destroy() {
   clearTimers();
+  clearTimeout(heroTimer);
+  heroApi = null;
+  if (ogreApi) { ogreApi.destroy(); ogreApi = null; }
+  if (mql && mqlFn) {
+    if (mql.removeEventListener) mql.removeEventListener("change", mqlFn);
+    else if (mql.removeListener) mql.removeListener(mqlFn);
+  }
+  mql = null; mqlFn = null;
   if (board) board.destroy();
   if (root && root.parentNode) root.parentNode.removeChild(root);
   root = null; board = null;
@@ -427,6 +517,7 @@ var api = {
   mount: mount, start: start, destroy: destroy,
   again: function () { if (task) start(task.mode, task.level, task.seed); },
   setHooks: function (h) { hooks = h || hooks; },
+  setHeroApi: function (a) { heroApi = a; },
   state: function () { return { phase: phase, hearts: hearts, task: task }; }
 };
 U.game = api;
