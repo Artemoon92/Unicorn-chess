@@ -12,6 +12,13 @@
      Сундук возьмёт её вместо общего окна (правка game.js).
    • deco.worn больше не используется: истина — слоты.
    • Логика экрана гардероба прежняя: сетка, замок, надевание.
+
+   Блок A (вторая правка):
+   • Тело и лица кота берутся из characters.js — единый дом
+     рисунков. Своего рисунка тела здесь больше нет.
+   • Настроение переключает characters.setMascotMood одним
+     голосом; метка настроения на обёртке остаётся для движения
+     из CSS. Опорные точки не менялись — украшения на местах.
    ============================================================ */
 (function () {
   "use strict";
@@ -332,61 +339,12 @@
   }
 
   /* ---------- Герой ----------
+     Тело и лица — из characters.js (единый дом рисунков).
      Слои создаются в порядке CFG.DECO_LAYERS: крылья, плащ, тело,
      рог, грива, головной убор, очки, серьги, бусы, браслеты, хвост.
-     Тело рисуется один раз, украшения — поверх своих слоёв. */
+     Украшения wardrobe рисует поверх своих слоёв. */
   function heroSvg() {
-    var svg = S("svg", { class: "wrd-svg", viewBox: "0 0 200 210" });
-    var layers = {};
-    CFG.DECO_LAYERS.forEach(function (name) {
-      layers[name] = add(svg, "g", { class: "wrd-layer wrd-l-" + name });
-    });
-    var body = layers.body;
-    function add2(tag, a) { return add(body, tag, a); }
-
-    add2("ellipse", { cx: 100, cy: 198, rx: 54, ry: 8, fill: INK, opacity: .12 });
-    /* хвост — часть тела, украшения хвоста рисуются последним слоем */
-    add2("path", { d: "M142,150 C168,148 178,128 168,112 C162,103 151,106 149,115", fill: "none", stroke: LAV, "stroke-width": 11, "stroke-linecap": "round" });
-    add2("circle", { cx: 168, cy: 112, r: 8, fill: ROSE, stroke: INK, "stroke-width": 2.5 });
-    add2("ellipse", { cx: 100, cy: 152, rx: 46, ry: 40, fill: CREAM, stroke: INK, "stroke-width": 3 });
-    add2("ellipse", { cx: 100, cy: 162, rx: 26, ry: 22, fill: "#FFFFFF", opacity: .75 });
-    [[70, 186, 15, 9], [130, 186, 15, 9], [88, 184, 9, 12]].forEach(function (p) {
-      add2("ellipse", { cx: p[0], cy: p[1], rx: p[2], ry: p[3], fill: CREAM, stroke: INK, "stroke-width": 3 });
-    });
-    add2("ellipse", { class: "wrd-paw-r", cx: 112, cy: 184, rx: 9, ry: 12, fill: CREAM, stroke: INK, "stroke-width": 3 });
-    var walk = add(body, "g", { class: "wrd-walk" });
-    add(walk, "ellipse", { cx: 121, cy: 171, rx: 9, ry: 12, transform: "rotate(-28 121 171)", fill: CREAM, stroke: INK, "stroke-width": 3 });
-    add(walk, "path", { d: "M36,146 Q28,150 30,158 M42,160 Q34,164 36,172", fill: "none", stroke: LAV, "stroke-width": 3, "stroke-linecap": "round", opacity: .7 });
-    add2("path", { d: "M64,72 L56,24 L88,54 Q74,60 64,72 Z", fill: CREAM, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
-    add2("path", { d: "M136,72 L144,24 L112,54 Q126,60 136,72 Z", fill: CREAM, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
-    add2("path", { d: "M63,50 L60,33 L75,45 Q68,48 63,50 Z", fill: ROSE });
-    add2("path", { d: "M137,50 L140,33 L125,45 Q132,48 137,50 Z", fill: ROSE });
-    add2("circle", { cx: 100, cy: 92, r: 44, fill: CREAM, stroke: INK, "stroke-width": 3 });
-    add2("path", { d: "M92,50 L100,12 L108,50 Q100,56 92,50 Z", fill: GOLD, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
-    add2("path", { d: "M96,30 L104,27 M98,21 L102,19", stroke: "#EFA93B", "stroke-width": 2.5, "stroke-linecap": "round", fill: "none" });
-    add2("path", { d: "M56,96 L72,99 M56,108 L72,105 M144,96 L128,99 M144,108 L128,105", stroke: INK, "stroke-width": 2, opacity: .55, "stroke-linecap": "round", fill: "none" });
-    add2("circle", { cx: 72, cy: 106, r: 6, fill: ROSE, opacity: .55 });
-    add2("circle", { cx: 128, cy: 106, r: 6, fill: ROSE, opacity: .55 });
-    add2("path", { d: "M96,101 Q100,98 104,101 Q100,107 96,101 Z", fill: ROSED });
-
-    var idle = add(body, "g", { class: "wrd-face-idle" });
-    [[82, 90], [118, 90]].forEach(function (e) {
-      add(idle, "circle", { cx: e[0], cy: e[1], r: 7, fill: INK });
-      add(idle, "circle", { cx: e[0] + 2.5, cy: e[1] - 2.5, r: 2.4, fill: "#fff" });
-    });
-    add(idle, "path", { d: "M100,106 Q96,112 90,109 M100,106 Q104,112 110,109", stroke: INK, "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" });
-
-    var joy = add(body, "g", { class: "wrd-face-joy" });
-    add(joy, "path", { d: "M74,90 Q82,82 90,90 M110,90 Q118,82 126,90", stroke: INK, "stroke-width": 3.5, fill: "none", "stroke-linecap": "round" });
-    add(joy, "path", { d: "M88,106 A12,10 0 0 0 112,106 Z", fill: ROSED, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
-
-    var sad = add(body, "g", { class: "wrd-face-sad" });
-    add(sad, "path", { d: "M74,92 Q82,98 90,92 M110,92 Q118,98 126,92", stroke: INK, "stroke-width": 3.5, fill: "none", "stroke-linecap": "round" });
-    add(sad, "path", { d: "M70,84 L88,78 M130,84 L112,78", stroke: INK, "stroke-width": 2.5, "stroke-linecap": "round", fill: "none" });
-    add(sad, "path", { d: "M92,114 Q100,107 108,114", stroke: INK, "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" });
-    add(sad, "path", { d: "M76,100 Q70,109 76,113 Q82,109 76,100 Z", fill: "#9BE8F5", stroke: TURQ, "stroke-width": 2 });
-
-    return { svg: svg, layers: layers };
+    return U.characters.mascotSvg();
   }
 
   /* ---------- Состояние ношения ---------- */
@@ -453,15 +411,20 @@
 
   var mounted = [];
   function mountHero(container, mood) {
-    var wrap = E("div", { class: "wrd-hero", dataset: { mood: mood || "idle" } });
+    var m = mood || "idle";
+    var wrap = E("div", { class: "wrd-hero", dataset: { mood: m } });
     var hero = heroSvg();
     wrap.appendChild(hero.svg);
     container.appendChild(wrap);
     var inst = { wrap: wrap, hero: hero };
     mounted.push(inst);
     paint(hero);
+    U.characters.setMascotMood(hero, m);
     return {
-      setMood: function (m) { wrap.dataset.mood = m; },
+      setMood: function (mm) {
+        wrap.dataset.mood = mm;
+        U.characters.setMascotMood(hero, mm);
+      },
       refresh: function () { paint(hero); },
       destroy: function () {
         var i = mounted.indexOf(inst);
