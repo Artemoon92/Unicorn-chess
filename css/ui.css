@@ -2,6 +2,14 @@
    ui.css — общие атомы интерфейса. Четвёртый стиль.
    Поверхности, панель, сердечки, тропа, бары, сундук, тосты.
    Сундук и предмет рисует game.js в SVG; здесь их размеры и фон.
+
+   Блок A (первая правка):
+   • Плашка контекста «тропа · уровень N» — читаемая таблетка
+     над доской.
+   • Кнопка «Подсказка»: замок слева от подписи, пока закрыта;
+     открытая кнопка выглядит как обычная рабочая кнопка.
+   • Подпись «откроется после первой ошибки» — мелкая, мягким
+     цветом, под кнопкой, не растягивает органы управления.
    ============================================================ */
 
 /* ---------- Общая поверхность-карточка ---------- */
@@ -83,6 +91,45 @@
   font-weight:700;
   border-left:8px solid var(--turq);
   border-radius:var(--r-chip);
+}
+
+/* ---------- Плашка контекста и подсказка ---------- */
+.game-ctx{
+  padding:6px 16px;
+  font-weight:700;
+  font-size:var(--fs-hint);
+  color:var(--lav-deep);
+  background:var(--panel);
+  border:var(--stroke-hair) solid var(--lav-soft);
+  border-radius:var(--r-btn);
+  box-shadow:var(--shadow-panel);
+  white-space:nowrap;
+}
+.game-hint{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+}
+.hint-lock{
+  display:block;
+  width:16px;
+  height:16px;
+  flex:0 0 auto;
+}
+.hint-label{white-space:nowrap}
+.game-hint:disabled{
+  background:var(--lav-soft);
+  color:var(--text-soft);
+  cursor:not-allowed;
+  transform:none;
+}
+.game-hintnote{
+  margin:0;
+  max-width:190px;
+  font-size:12px;
+  line-height:1.35;
+  text-align:center;
+  color:var(--text-soft);
 }
 
 /* ---------- Гардероб: состояния ---------- */
