@@ -1,8 +1,14 @@
 /* ============================================================
-   rewards.js — сундук и награды (§7). Одиннадцатый <script>.
+   rewards.js — сундук и награды (§7). Тринадцатый <script>.
    Сундук даёт обычные украшения; особенные — за достижения.
    Выдача идемпотентна. Мутации только через U.save.update.
-   ============================================================ */
+
+   Изменения 0.4.4 (Э1):
+   • SPECIAL_FOR.noLupa → SPECIAL_FOR.noHint — ключ семьи
+     подсказки переименован вместе с сейвом и достижениями.
+   • Каталог, названия и сама выдача пока прежние: гибридная
+     выдача с редкостью и ~85 предметов — Э2.
+============================================================ */
 (function () {
   "use strict";
   window.U = window.U || {};
@@ -19,7 +25,7 @@
   var PRINCESS_NAMES = ["Аврора", "Белла", "Селена"];
 
   // Особенные украшения — за конкретные достижения.
-  var SPECIAL_FOR = { firstRescue: "crown", savior: "wings", noLupa: "glow" };
+  var SPECIAL_FOR = { firstRescue: "crown", savior: "wings", noHint: "glow" };
 
   function itemName(id) { return NAMES[id] || id; }
   function princessName(v) { return PRINCESS_NAMES[v % PRINCESS_NAMES.length]; }
