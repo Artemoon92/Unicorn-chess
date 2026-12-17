@@ -1,13 +1,19 @@
 /* ============================================================
    rewards.js — сундук и награды (§7). Тринадцатый <script>.
-   Сундук даёт обычные украшения; особенные — за достижения.
    Выдача идемпотентна. Мутации только через U.save.update.
 
-   Изменения 0.4.4 (Э1):
-   • SPECIAL_FOR.noLupa → SPECIAL_FOR.noHint — ключ семьи
-     подсказки переименован вместе с сейвом и достижениями.
-   • Каталог, названия и сама выдача пока прежние: гибридная
-     выдача с редкостью и ~85 предметов — Э2.
+   Изменения 0.4.0 (Э2):
+   • Имена параметрические: семейство + цвет из config.
+     Таблица названий на каждый id больше не нужна.
+   • Гибридная выдача: за спасение — случайное ещё не открытое
+     ОБЫЧНОЕ; на вехах 5/15/30 спасений — редкое или особое.
+     Обычные кончились — идут редкие, потом особые, потом сундук
+     сообщает, что всё уже своё. Дубли исключены.
+   • grantSpecial(achId, tier): редкое/особое только за ЗОЛОТОЙ
+     уровень (tier 3). Пока Э3 не передаёт уровень, достижения
+     дают звёзды, а редкость приходит с вех.
+   • Жёсткая привязка «достижение → конкретный предмет» убрана:
+     её заменяет редкость.
 ============================================================ */
 (function () {
   "use strict";
@@ -16,57 +22,79 @@
 
   var STARS_CHEST = 3;              // бонус за спасение
   var STARS_ACH = 5;                // бонус за достижение
-
-  var NAMES = {
-    crown: "Корона", bow: "Бант", cloak: "Плащ", wings: "Крылья",
-    glasses: "Очки", hat: "Шляпа", hornColor: "Цветной рог",
-    mane: "Грива", tailRibbon: "Лента на хвост", glow: "Свечение"
-  };
   var PRINCESS_NAMES = ["Аврора", "Белла", "Селена"];
 
-  // Особенные украшения — за конкретные достижения.
-  var SPECIAL_FOR = { firstRescue: "crown", savior: "wings", noHint: "glow" };
-
-  function itemName(id) { return NAMES[id] || id; }
+  /* ---------- Имена ---------- */
+  function itemName(id) {
+    var d = null;
+    for (var i = 0; i < CFG.DECO.length; i++) if (CFG.DECO[i].id === id) { d = CFG.DECO[i]; break; }
+    if (!d) return id;
+    var fams = CFG.DECO_FAMILY_NAMES[d.slot] || {};
+    var fam = fams[d.family] || d.family;
+    var col = CFG.DECO_COLOR_NAMES[d.color] || d.color;
+    return fam + " · " + col;
+  }
+  function rarityOf(id) {
+    for (var i = 0; i < CFG.DECO.length; i++) if (CFG.DECO[i].id === id) return CFG.DECO[i].rarity;
+    return null;
+  }
+  function rarityName(id) {
+    var r = rarityOf(id);
+    return r ? (CFG.DECO_RARITY_NAMES[r] || r) : "";
+  }
   function princessName(v) { return PRINCESS_NAMES[v % PRINCESS_NAMES.length]; }
 
-  function isUnlocked(id) {
-    return U.save.state.deco.unlocked.indexOf(id) >= 0;
-  }
+  /* ---------- Открытие предметов ---------- */
+  function isUnlocked(id) { return U.save.state.deco.unlocked.indexOf(id) >= 0; }
   function unlock(id) {
     if (isUnlocked(id)) return false;
     U.save.update(function (s) { s.deco.unlocked.push(id); });
     return true;
   }
 
-  function chestPool() {
-    var st = U.save.state;
+  /* Пул ещё не открытых предметов заданной редкости. */
+  function poolBy(rarities) {
+    var un = U.save.state.deco.unlocked;
     return CFG.DECO.filter(function (d) {
-      return !d.special && st.deco.unlocked.indexOf(d.id) < 0;
+      return rarities.indexOf(d.rarity) >= 0 && un.indexOf(d.id) < 0;
     });
   }
+  function pick(list) {
+    return list.length ? list[Math.floor(Math.random() * list.length)] : null;
+  }
+  function isMilestone(n) { return CFG.DECO_MILESTONES.indexOf(n) >= 0; }
 
-  /* Сундук: обычное украшение + звёзды. Возвращает предмет или null. */
-  function grantChest() {
-    var pool = chestPool();
-    var item = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
-    if (item) unlock(item.id);
-    U.save.update(function (s) { s.stars += STARS_CHEST; });
-    return item;
+  /* Пул ближайшего сундука: веха — редкое/особое, иначе обычное;
+     дальше по убыванию редкости, пока что-то осталось. */
+  function chestPool() {
+    if (isMilestone(U.save.state.princesses.length)) {
+      var hi = poolBy(["rare", "special"]);
+      if (hi.length) return hi;
+    }
+    var c = poolBy(["common"]);
+    if (c.length) return c;
+    var r = poolBy(["rare"]);
+    if (r.length) return r;
+    return poolBy(["special"]);
   }
 
-  /* Особенное украшение за достижение (вызывает achievements.js). */
-  function grantSpecial(achId) {
-    var id = SPECIAL_FOR[achId];
-    if (!id) {
-      U.save.update(function (s) { s.stars += STARS_ACH; });
-      return null;
-    }
-    var item = null;
-    CFG.DECO.forEach(function (d) { if (d.id === id) item = d; });
-    unlock(id);
+  /* Сундук: предмет + звёзды. null — всё уже своё. */
+  function grantChest() {
+    var it = pick(chestPool());
+    if (it) unlock(it.id);
+    U.save.update(function (s) { s.stars += STARS_CHEST; });
+    return it;
+  }
+
+  /* Награда за достижение. Золотой уровень — редкое или особое. */
+  function grantSpecial(achId, tier) {
     U.save.update(function (s) { s.stars += STARS_ACH; });
-    return item;
+    if (tier !== 3) return null;
+    var pool = poolBy(["special"]);
+    if (!pool.length) pool = poolBy(["rare"]);
+    var it = pick(pool);
+    if (it) unlock(it.id);
+    return it;
   }
 
   /* Сводка для уголка родителей / экрана достижений. */
@@ -89,8 +117,9 @@
     isUnlocked: isUnlocked,
     chestPool: chestPool,
     itemName: itemName,
+    rarityOf: rarityOf,
+    rarityName: rarityName,
     princessName: princessName,
-    summary: summary,
-    SPECIAL_FOR: SPECIAL_FOR
+    summary: summary
   };
 })();
