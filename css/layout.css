@@ -2,6 +2,17 @@
    layout.css — каркас и адаптив. Третий стиль.
    Только структура: сетки, отступы, позиционирование, брейкпоинты.
    Оформление поверхностей — в ui.css и screens.css.
+
+   Блок A (первая правка):
+   • Игровой экран — три колонки именованными областями:
+     огр слева, доска в центре, HUD и кот справа. Порядок узлов
+     в разметке не важен: области ставят всё по местам.
+   • Панель огра тянется по высоте ряда и стоит на «земле»
+     внизу (внутреннее выравнивание из screens.css).
+   • Узкое окно (900 px и уже): огр — компактный значок над
+     доской, ниже доска и HUD в одну колонку.
+   • Кнопка подсказки с подписью под ней — столбиком; плашка
+     контекста и органы управления центрированы в средней колонке.
    ============================================================ */
 
 .app{
@@ -29,19 +40,35 @@
 .scr-screen{padding-top:18px}
 .scr-gamehost,.scr-host{width:100%;min-width:0}
 
-/* ---------- Игровой экран ---------- */
+/* ---------- Игровой экран: три колонки ---------- */
 .game{
   position:relative;
   display:grid;
-  grid-template-columns:minmax(0,1fr) 260px;
+  grid-template-columns:168px minmax(0,1fr) 260px;
+  grid-template-areas:"ogre board hud";
   gap:18px;
   align-items:start;
 }
-.game-left{display:flex;flex-direction:column;gap:12px;min-width:0}
+.game-ogre{
+  grid-area:ogre;
+  align-self:stretch;
+  min-width:0;
+}
+.game-left{
+  grid-area:board;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:12px;
+  min-width:0;
+}
+.game-ctx{align-self:center}
 .game-board{width:min(var(--board),100%)}
-.game-controls{display:flex;gap:8px;flex-wrap:wrap}
-.game-status{min-height:44px}
+.game-controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:flex-start}
+.game-hintbox{display:flex;flex-direction:column;align-items:center;gap:4px}
+.game-status{min-height:44px;width:100%;text-align:center}
 .game-right{
+  grid-area:hud;
   display:flex;
   flex-direction:column;
   gap:12px;
@@ -142,7 +169,12 @@
 
 /* ---------- Адаптив ---------- */
 @media (max-width:900px){
-  .game{grid-template-columns:1fr}
+  .game{
+    grid-template-columns:1fr;
+    grid-template-areas:"ogre" "board" "hud";
+    gap:12px;
+  }
+  .game-ogre{align-self:start;justify-self:start}
   .game-right{flex-direction:row;flex-wrap:wrap;align-items:center}
   .game-right .btn{width:auto;flex:1 1 140px}
   .game-hearts,.game-trail{flex:1 1 auto}
