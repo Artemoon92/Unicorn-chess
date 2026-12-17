@@ -3,16 +3,19 @@
    Только структура: сетки, отступы, позиционирование, брейкпоинты.
    Оформление поверхностей — в ui.css и screens.css.
 
-   Блок A (первая правка):
-   • Игровой экран — три колонки именованными областями:
-     огр слева, доска в центре, HUD и кот справа. Порядок узлов
-     в разметке не важен: области ставят всё по местам.
-   • Панель огра тянется по высоте ряда и стоит на «земле»
-     внизу (внутреннее выравнивание из screens.css).
-   • Узкое окно (900 px и уже): огр — компактный значок над
-     доской, ниже доска и HUD в одну колонку.
-   • Кнопка подсказки с подписью под ней — столбиком; плашка
-     контекста и органы управления центрированы в средней колонке.
+   Блок A (первая правка): три колонки областями, значок огра
+   на узком окне, столбик кнопки с подписью.
+
+   Перекомпоновка (вторая правка):
+   • Игровой экран: левая колонка + доска. Правой колонки нет.
+   • Левая колонка тянется по высоте доски: огр сверху, под ним
+     «Ещё раз», «Заново», подсказка с подписью, свободное место,
+     сердечки и тропа, кот в самом низу — у нижних горизонталей.
+   • Шапка в два ряда: первый — навигация и звук справа;
+     второй — плашка контекста слева, состояние по центру,
+     звёзды справа.
+   • Узкое окно: левая колонка — горизонтальная полоса над доской
+     (огр-значок, кнопки, сердечки, тропа, кот), доска ниже.
    ============================================================ */
 
 .app{
@@ -21,64 +24,82 @@
   padding:0 16px 36px;
 }
 
-/* ---------- Верхняя панель ---------- */
+/* ---------- Верхняя панель: два ряда ---------- */
 .scr-bar{
   position:sticky;
   top:0;
   z-index:30;
   display:flex;
+  flex-direction:column;
+  gap:8px;
+  padding:10px 12px;
+  margin:0 -12px;
+}
+.scr-bar-row{
+  display:flex;
   align-items:center;
   gap:12px;
   flex-wrap:wrap;
-  padding:10px 12px;
-  margin:0 -12px;
+  min-width:0;
 }
 .scr-brand{font-weight:700;white-space:nowrap}
 .scr-nav{display:flex;gap:6px;flex-wrap:wrap;flex:1 1 auto;min-width:0}
 .scr-navbtn{padding:8px 14px;min-height:38px}
 .scr-stars{white-space:nowrap;font-weight:700}
-.scr-screen{padding-top:18px}
-.scr-gamehost,.scr-host{width:100%;min-width:0}
-
-/* ---------- Игровой экран: три колонки ---------- */
-.game{
-  position:relative;
+.scr-bar-row2{
   display:grid;
-  grid-template-columns:168px minmax(0,1fr) 260px;
-  grid-template-areas:"ogre board hud";
-  gap:18px;
-  align-items:start;
-}
-.game-ogre{
-  grid-area:ogre;
-  align-self:stretch;
-  min-width:0;
-}
-.game-left{
-  grid-area:board;
-  display:flex;
-  flex-direction:column;
+  grid-template-columns:1fr auto 1fr;
   align-items:center;
   gap:12px;
   min-width:0;
 }
-.game-ctx{align-self:center}
-.game-board{width:min(var(--board),100%)}
-.game-controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:flex-start}
-.game-hintbox{display:flex;flex-direction:column;align-items:center;gap:4px}
-.game-status{min-height:44px;width:100%;text-align:center}
-.game-right{
-  grid-area:hud;
-  display:flex;
-  flex-direction:column;
-  gap:12px;
-  min-width:0;
+.scr-bar-ctx{justify-self:start;min-width:0}
+.scr-bar-status{justify-self:center;min-width:0;max-width:100%}
+.scr-bar-stars{justify-self:end;min-width:0}
+.scr-screen{padding-top:18px}
+.scr-gamehost,.scr-host{width:100%;min-width:0}
+
+/* ---------- Игровой экран: левая колонка + доска ---------- */
+.game{
+  position:relative;
+  display:grid;
+  grid-template-columns:220px minmax(0,1fr);
+  grid-template-areas:"side board";
+  gap:18px;
   align-items:stretch;
 }
-.game-hearts{display:flex;gap:6px;align-items:center;justify-content:center}
+.game-side{
+  grid-area:side;
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:12px;
+  min-width:0;
+}
+.game-side-spacer{flex:1 1 auto;min-height:12px}
+.game-ogre{flex:0 0 auto;align-self:center;min-width:0}
+.game-controls{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  align-items:stretch;
+}
+.game-controls .btn{width:100%}
+.game-hintbox{display:flex;flex-direction:column;align-items:center;gap:4px}
+.game-hearts{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap}
 .game-trail{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}
-.game-hero{margin:0 auto}
-.game-right .btn{width:100%}
+.game-hero{margin:0 auto;flex:0 0 auto}
+.game-center{
+  grid-area:board;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:12px;
+  min-width:0;
+}
+.game-board{width:min(var(--board),100%)}
+.game-status{min-height:0;width:auto;text-align:center}
 .game-chest{
   position:absolute;
   inset:0;
@@ -171,13 +192,19 @@
 @media (max-width:900px){
   .game{
     grid-template-columns:1fr;
-    grid-template-areas:"ogre" "board" "hud";
+    grid-template-areas:"side" "board";
     gap:12px;
   }
-  .game-ogre{align-self:start;justify-self:start}
-  .game-right{flex-direction:row;flex-wrap:wrap;align-items:center}
-  .game-right .btn{width:auto;flex:1 1 140px}
-  .game-hearts,.game-trail{flex:1 1 auto}
+  .game-side{
+    flex-direction:row;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:center;
+    gap:10px;
+  }
+  .game-side-spacer{display:none}
+  .game-controls{flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:center}
+  .game-controls .btn{width:auto;flex:0 1 auto}
   .game-hero{margin:0}
   .wrd{grid-template-columns:1fr}
   .scr-learnrow{flex-direction:column;align-items:flex-start}
@@ -185,9 +212,12 @@
 }
 @media (max-width:560px){
   .app{padding:0 10px 28px}
-  .scr-bar{gap:8px}
+  .scr-bar{gap:6px}
+  .scr-bar-row{gap:8px}
   .scr-nav{order:3;width:100%}
   .scr-navbtn{padding:6px 10px;font-size:14px}
+  .scr-bar-row2{grid-template-columns:1fr;justify-items:center;gap:6px}
+  .scr-bar-ctx,.scr-bar-stars{justify-self:center}
   .scr-modegrid{grid-template-columns:1fr}
   .wrd-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
   .ach-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
