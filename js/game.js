@@ -1,13 +1,25 @@
 /* ============================================================
-   game.js — игровой цикл (§4–§9). Девятый <script>.
+   game.js — игровой цикл (§4–§9). Одиннадцатый <script>.
    Владелец игрового экрана: доска + HUD + сундук.
    Ход делается сразу по клику на клетку или перетаскиванием —
    подтверждения хода нет. Оценка через modes.classify,
    наказание, миссия/награда.
-   Подсказка Котика: карта угроз и защит по всей доске; в начале
+   Подсказка: карта угроз и защит по всей доске; в начале
    каждой задачи заблокирована, открывается после первого зевка.
    Охота может быть в два хода: тропа и звезда — за всю задачу.
    Искомые фигуры не подсвечиваются: ребёнок ищет их сам.
+
+   Изменения 0.4.1 (Э1):
+   • stats.lupa → stats.hint, streaks.noLupa → streaks.noHint.
+   • stats.safeCaps — взятия без размена: жертва была без защиты
+     и нашу фигуру после взятия не бьют. Считается там же, где
+     прочие взятия — только на стоящем ходе, не на откате.
+   • stats.firstTry — задача решена без единой ошибки.
+   • streaks.calmTasks — серия таких задач подряд; любая ошибка
+     в задаче обнуляет серию при её завершении.
+   • Середина двухходовой охоты задачу не завершает: счётчики
+     задач ждут последнего шага.
+   Экран, огр и анимации — Э4–Э6, здесь не менялись.
 ============================================================ */
 (function () {
 "use strict";
@@ -23,7 +35,7 @@ var START = {
 var root = null, board = null, els = {};
 var task = null, map = null, selected = -1;
 var phase = "idle", hearts = CFG.HEARTS_PER_TASK, errors = 0;
-/* Подсказка Котика: открыта ли (после первого зевка в задаче),
+/* Подсказка: открыта ли (после первого зевка в задаче),
    показана ли карта сейчас, пользовались ли ей в этой задаче. */
 var kittyOpen = false, kittyShown = false, kitUsed = false;
 var timers = [];
@@ -110,7 +122,7 @@ function selectPiece(i) {
   say("Куда пойдёт?");
 }
 
-/* ---------- Подсказка Котика ----------
+/* ---------- Подсказка ----------
    Карта угроз и защит по всей доске. Заблокирована в начале
    задачи, открывается первым зевком; повторное нажатие прячет. */
 function kitty() {
@@ -118,13 +130,13 @@ function kitty() {
   if (kittyShown) {
     board.threats(null);
     kittyShown = false;
-    say("Котик спрятался. Теперь ходи!");
+    say("Подсказка спрятана. Теперь ходи!");
     return;
   }
   board.threats(map);
   kittyShown = true;
   kitUsed = true;
-  U.save.update(function (s) { s.stats.lupa++; });
+  U.save.update(function (s) { s.stats.hint++; });
   U.audio.play("sparkle");
   say("Красные клетки бьют огры, зелёные — защищают наши.");
 }
@@ -154,12 +166,21 @@ function solved(e, m) {
   var mid = task.steps && task.stepIndex < task.steps.length - 1;
   U.save.update(function (s) {
     s.stats.safe++; s.streaks.clean++;
-    if (!kitUsed) s.streaks.noLupa++; else s.streaks.noLupa = 0;
-    if (m.capture) { s.eaten++; s.stats.captures++; }
+    if (!kitUsed) s.streaks.noHint++; else s.streaks.noHint = 0;
+    if (m.capture) {
+      s.eaten++; s.stats.captures++;
+      /* Взятие без размена: жертва без защиты, и нашу фигуру
+         на новой клетке не бьют. */
+      if (!e.victimGuarded && !e.moverAttacked) s.stats.safeCaps++;
+    }
     if (!mid) {
       s.stars++;
       s.modes[task.mode].solved++;
       s.trail = util.clamp(s.trail + CFG.STEP_SOLVED, CFG.TRAIL_MIN, CFG.TRAIL_LENGTH);
+      /* Задача целиком без ошибок — и «с первой попытки»,
+         и серия спокойных задач. Ошибка в задаче серию рвёт. */
+      if (errors === 0) { s.stats.firstTry++; s.streaks.calmTasks++; }
+      else s.streaks.calmTasks = 0;
     }
   });
   if (U.achievements) U.achievements.track();
@@ -211,7 +232,7 @@ function blunder(e, m) {
   var justUnlocked = false;
   if (!kittyOpen) { kittyOpen = true; justUnlocked = true; }
   U.save.update(function (s) {
-    s.stats.blunders++; s.streaks.clean = 0; s.streaks.noLupa = 0;
+    s.stats.blunders++; s.streaks.clean = 0; s.streaks.noHint = 0;
     s.modes[task.mode].blunders++;
     s.trail = util.clamp(s.trail + CFG.STEP_BLUNDER, CFG.TRAIL_MIN, CFG.TRAIL_LENGTH);
   });
@@ -242,8 +263,8 @@ function blunder(e, m) {
     board.render(task.pos);
     resetRitual();
     mood("idle");
-    if (softRestart && justUnlocked) say("Начнём сначала. Котик пришёл помочь — нажми «Котик»!");
-    else if (justUnlocked) say("Котик пришёл помочь! Нажми «Котик» — увидишь угрозы и защиту.");
+    if (softRestart && justUnlocked) say("Начнём сначала. Подсказка открыта — нажми её!");
+    else if (justUnlocked) say("Подсказка открыта! Нажми — увидишь угрозы и защиту.");
     else if (softRestart) say("Ничего! Попробуем снова.");
     if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
   }, 1500);
