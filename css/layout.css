@@ -12,13 +12,20 @@
    Правки вида (третья правка): колонка по ширине аватаров и по
    левому краю шапки; кнопки, сердечки и тропа той же ширины.
 
-   Правки вида (четвёртая правка):
-   • Доска на максимум свободного места: ограничение ширины и
-     max-width, которое board.css накладывает поверх layout,
-     снято более специфичными правилами (.game .game-board и
-     .game .game-board .brd-grid). Размер ограничен только
-     высотой окна, чтобы доска влезала целиком; сетка доски
-     тянется за контейнером и остаётся квадратной.
+   Правки вида (четвёртая правка): доска на максимум свободного
+   места центра; ограничение board.css снято более специфичными
+   правилами; сетка доски тянется и остаётся квадратной.
+
+   Правки вида (пятая правка, телефон):
+   • Шапка на узком окне — две компактные строки: навигация
+     одной прокручиваемой лентой + звук; ниже плашка, состояние
+     и звёзды в одну строку. Липкая шапка больше не съедает
+     пол-экрана.
+   • Игровой экран на узком окне: огр, сердечки, тропа и кот —
+     одной полосой над доской (огр слева, кот справа), доска
+     сразу на всю ширину, кнопки и подсказка — под доской.
+     Левая колонка распускается (display:contents), этажей над
+     доской больше нет.
    ============================================================ */
 
 .app{
@@ -205,38 +212,70 @@
   pointer-events:none;
 }
 
-/* ---------- Адаптив ---------- */
+/* ---------- Адаптив: узкое окно ----------
+   Левая колонка распускается: огр, сердечки, тропа и кот —
+   одной полосой над доской, кнопки — под доской. Шапка —
+   две компактные строки, навигация прокручиваемой лентой. */
 @media (max-width:900px){
-  .game{
-    grid-template-columns:1fr;
-    grid-template-areas:"side" "board";
-    gap:12px;
+  .scr-bar{gap:6px;padding:8px 10px}
+  .scr-bar-row{flex-wrap:nowrap;gap:8px}
+  .scr-nav{
+    order:0;
+    width:auto;
+    flex:1 1 auto;
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    gap:6px;
+    padding-bottom:2px;
   }
-  .game-side{
+  .scr-navbtn{flex:0 0 auto;white-space:nowrap}
+  .scr-sound{flex:0 0 auto}
+  .scr-bar-row2{
+    grid-template-columns:auto minmax(0,1fr) auto;
+    gap:6px;
+    justify-items:stretch;
+  }
+  .scr-bar-ctx{justify-self:start}
+  .scr-bar-status{justify-self:stretch}
+  .scr-bar-stars{justify-self:end}
+  .scr-screen{padding-top:10px}
+  .game{
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-areas:
+      "ogre hearts cat"
+      "ogre trail cat"
+      "board board board"
+      "controls controls controls";
+    gap:10px;
+    align-items:center;
+    margin:0 -12px;
+  }
+  .game-side{display:contents}
+  .game-side-spacer{display:none}
+  .game-ogre{grid-area:ogre;align-self:center}
+  .game-hearts{grid-area:hearts;width:auto;justify-content:center}
+  .game-trail{grid-area:trail;width:auto;justify-content:center}
+  .game-hero{grid-area:cat;align-self:center;margin:0}
+  .game-center{grid-area:board}
+  .game-controls{
+    grid-area:controls;
     flex-direction:row;
     flex-wrap:wrap;
+    justify-content:center;
     align-items:center;
-    justify-content:flex-start;
-    gap:10px;
+    width:100%;
   }
-  .game-side-spacer{display:none}
-  .game-controls{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;width:auto}
   .game-controls .btn{width:auto;flex:0 1 auto}
-  .game-hearts,.game-trail{width:auto}
-  .game-hero{margin:0}
-  .game .game-board{width:100%;width:min(100%, calc(100vh - 300px))}
+  .game-hintbox{width:auto}
+  .game .game-board{width:100%;max-width:none}
   .wrd{grid-template-columns:1fr}
   .scr-learnrow{flex-direction:column;align-items:flex-start}
   .scr-learn-pic{flex:0 0 auto;width:100%;max-width:280px;height:auto}
 }
 @media (max-width:560px){
   .app{padding:0 10px 28px}
-  .scr-bar{gap:6px}
-  .scr-bar-row{gap:8px}
-  .scr-nav{order:3;width:100%}
   .scr-navbtn{padding:6px 10px;font-size:14px}
-  .scr-bar-row2{grid-template-columns:1fr;justify-items:center;gap:6px}
-  .scr-bar-ctx,.scr-bar-stars{justify-self:center}
   .scr-modegrid{grid-template-columns:1fr}
   .wrd-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
   .ach-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
