@@ -14,7 +14,14 @@
      счётчик «получено/36» и обновляется вместе с HUD.
    • Методические тексты и обучение ещё говорят «Котик» —
      их приводит к слову «Подсказка» Э10.
-============================================================ */
+
+   Блок A (третья правка):
+   • Настроение кота — один голос: экран передаёт героя игре
+     (U.game.setHeroApi), а команды настроения идут через
+     U.game.mood. Своего таймера возврата у экрана больше нет.
+   • ensureGameHero по-прежнему монтирует героя в пустой
+     .game-hero один раз; гардероб и титул живут как прежде.
+   ============================================================ */
 (function () {
 "use strict";
 window.U = window.U || {};
@@ -24,7 +31,7 @@ var INK = "#3A2E55", CREAM = "#FFF6E9", GOLD = "#FFD166", ROSE = "#FF8FAB",
 var app = null, screenEl = null, hudStars = null, navBtns = {};
 var currentId = null, currentApi = null;
 var gameHost = null, gameMounted = false, gameT0 = 0;
-var gameHeroApi = null, heroTimer = 0;
+var gameHeroApi = null;
 var toastBox = null;
 
 /* ---------- Декоративная сцена ---------- */
@@ -40,7 +47,7 @@ function sceneSvg() {
   g.appendChild(S("rect", { x: -30, y: 40, width: 60, height: 110, rx: 6, fill: "#F3E7FF", stroke: INK, "stroke-width": 3 }));
   g.appendChild(S("path", { d: "M-42,44 L0,-16 L42,44 Z", fill: ROSE, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" }));
   g.appendChild(S("path", { d: "M0,-16 L0,-34", stroke: INK, "stroke-width": 3, "stroke-linecap": "round" }));
-  g.appendChild(S("path", { d: "M0,-34 L22,-27 L0,-20 Z", fill: TURQ, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" }));
+  g.appendChild(S("path", { d: "M0,-34 L22,-27 L0,-20 Z", fill: TURQ, stroke: INK, "stroke-width": 2.5 }));
   g.appendChild(S("path", { d: "M-12,150 L-12,132 A12,12 0 0 1 12,132 L12,150 Z", fill: LAVD, stroke: INK, "stroke-width": 2.5 }));
   s.appendChild(g);
   return s;
@@ -122,19 +129,19 @@ function toast(text) {
   setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 2600);
 }
 
-/* ---------- Герой рядом с доской ---------- */
+/* ---------- Герой рядом с доской ----------
+   Экран монтирует героя один раз и передаёт его игре: дальше
+   настроением командует только U.game.mood (один голос). */
 function ensureGameHero() {
   if (gameHeroApi || !gameHost) return;
   var slot = gameHost.querySelector(".game-hero");
   if (!slot) return;
   slot.textContent = "";
   gameHeroApi = U.wardrobe.mountHero(slot, "idle");
+  if (U.game && U.game.setHeroApi) U.game.setHeroApi(gameHeroApi);
 }
 function gameMood(m, back) {
-  if (!gameHeroApi) return;
-  window.clearTimeout(heroTimer);
-  gameHeroApi.setMood(m);
-  if (back) heroTimer = setTimeout(function () { if (gameHeroApi) gameHeroApi.setMood("idle"); }, 1400);
+  if (U.game && U.game.mood) U.game.mood(m, back);
 }
 
 /* ---------- Панель ---------- */
@@ -329,7 +336,6 @@ function wrapApi(fn) {
 
 /* ---------- Навигация ---------- */
 function leaveGameTime() {
-  window.clearTimeout(heroTimer);
   if (currentId === "game" && gameT0) {
     var sec = Math.round((util.now() - gameT0) / 1000);
     gameT0 = 0;
