@@ -1,18 +1,17 @@
 /* ============================================================
    characters.js — единый дом рисунков персонажей. Блок A.
    Подключается сразу после util.js: wardrobe и игровой экран
-   берут отсюда и кота, и огра. Метка файла 0.4.2.
+   берут отсюда и кота, и огра. Метка файла 0.4.3.
 
-   Кот (вторая правка): перерисован по образцам — большая
-   голова с щёчками-пушинками, уши с розовой внутренней
-   стороной, крупные глаза, усики по три с каждой стороны,
-   румянец, маленькое сидячее тельце, полосатый хвост вверх
-   справа, единорожий рог между ушами. Холст 200×210 и опорные
-   точки украшений сохранены: лапы (70,183)/(130,183)/(112,181),
-   уши (60,58)/(140,58), хвост (150,146)/(162,132)/(168,113).
-   Хвостовая линия проходит точно через все три позиции
-   хвостовых украшений. Подбородок на y=134: бусы на y=142/154
-   лежат на груди, а не на подбородке.
+   Кот (третья правка): милее и спокойнее. Гладкие пухлые щёки
+   без выступов-«бакенбард», большие блестящие глаза, мягкие
+   усики по два с каждой стороны, румянец, пухлое сидячее
+   тельце. Хвост плюшевый: толстый, с полосками и закруглённым
+   кончиком, закручен вверх справа; линия хвоста проходит через
+   опорные точки украшений (150,146)/(162,132)/(168,113).
+   Единорожий рог между ушами. Холст 200×210, опорные точки
+   лап/ушей/хвоста сохранены. Подбородок на y=135: бусы на
+   y=146/158 лежат на груди.
    Лица: покой, радость, грусть, подмигивание, шаг.
    Переключение лиц — здесь, одним голосом (через setMood).
 
@@ -67,14 +66,14 @@
     function a2(tag, at) { return add(body, tag, at); }
 
     a2("ellipse", { cx: 100, cy: 198, rx: 54, ry: 8, fill: INK, opacity: .12 });
-    /* хвост: полосатый, закручен вверх справа; линия проходит
-       через опорные точки хвостовых украшений */
-    a2("path", { d: "M140,152 C150,148 156,140 162,132 C166,126 168,120 168,112", fill: "none", stroke: LAV, "stroke-width": 11, "stroke-linecap": "round" });
-    L(body, "M150,146 L158,140 M158,136 L166,130 M164,124 L172,119", LAVD, 3.4);
-    a2("circle", { cx: 168, cy: 112, r: 8, fill: ROSE, stroke: INK, "stroke-width": 2.5 });
-    /* тельце: маленькое сидячее */
-    a2("ellipse", { cx: 100, cy: 160, rx: 34, ry: 32, fill: CREAM, stroke: INK, "stroke-width": 3 });
-    a2("ellipse", { cx: 100, cy: 166, rx: 20, ry: 18, fill: "#FFFFFF", opacity: .75 });
+    /* хвост: плюшевый, толстый, с полосками и круглым кончиком;
+       линия проходит через опорные точки хвостовых украшений */
+    a2("path", { d: "M132,152 C140,146 148,136 156,127 C160,122 161,116 161,112 C161,104 175,104 175,114 C175,122 172,130 168,137 C162,146 152,158 144,164 C140,167 134,160 132,152 Z", fill: LAV, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
+    L(body, "M144,141 L156,151 M156,127 L168,137 M162,116 L174,120", LAVD, 4);
+    a2("circle", { cx: 168, cy: 110, r: 7, fill: ROSE, stroke: INK, "stroke-width": 2.5 });
+    /* тельце: пухлое сидячее */
+    a2("ellipse", { cx: 100, cy: 154, rx: 44, ry: 38, fill: CREAM, stroke: INK, "stroke-width": 3 });
+    a2("ellipse", { cx: 100, cy: 164, rx: 24, ry: 20, fill: "#FFFFFF", opacity: .75 });
     [[70, 186, 15, 9], [130, 186, 15, 9], [88, 184, 9, 12]].forEach(function (p) {
       a2("ellipse", { cx: p[0], cy: p[1], rx: p[2], ry: p[3], fill: CREAM, stroke: INK, "stroke-width": 3 });
     });
@@ -82,49 +81,48 @@
     var walk = add(body, "g", { class: "wrd-walk", style: "display:none" });
     add(walk, "ellipse", { cx: 121, cy: 171, rx: 9, ry: 12, transform: "rotate(-28 121 171)", fill: CREAM, stroke: INK, "stroke-width": 3 });
     add(walk, "path", { d: "M36,146 Q28,150 30,158 M42,160 Q34,164 36,172", fill: "none", stroke: LAV, "stroke-width": 3, "stroke-linecap": "round", opacity: .7 });
-    /* уши с розовой внутренней стороной */
-    a2("path", { d: "M62,64 L52,20 L86,44 Q72,52 62,64 Z", fill: CREAM, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
-    a2("path", { d: "M138,64 L148,20 L114,44 Q128,52 138,64 Z", fill: CREAM, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
-    a2("path", { d: "M62,52 L57,30 L74,42 Q67,46 62,52 Z", fill: ROSE });
-    a2("path", { d: "M138,52 L143,30 L126,42 Q133,46 138,52 Z", fill: ROSE });
-    /* голова: большая, с щёчками-пушинками */
-    a2("circle", { cx: 100, cy: 88, r: 46, fill: CREAM, stroke: INK, "stroke-width": 3 });
-    a2("path", { d: "M56,96 L48,102 L56,108 L50,116 L60,116 Z", fill: CREAM, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
-    a2("path", { d: "M144,96 L152,102 L144,108 L150,116 L140,116 Z", fill: CREAM, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
+    /* уши: гладкие, с розовой внутренней стороной */
+    a2("path", { d: "M64,70 L57,26 L88,52 Q74,58 64,70 Z", fill: CREAM, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
+    a2("path", { d: "M136,70 L143,26 L112,52 Q126,58 136,70 Z", fill: CREAM, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
+    a2("path", { d: "M64,52 L61,34 L76,45 Q69,48 64,52 Z", fill: ROSE });
+    a2("path", { d: "M136,52 L139,34 L124,45 Q131,48 136,52 Z", fill: ROSE });
+    /* голова: гладкая, пухлые щёки, без выступов */
+    a2("circle", { cx: 100, cy: 90, r: 45, fill: CREAM, stroke: INK, "stroke-width": 3 });
     /* единорожий рог между ушами */
-    a2("path", { d: "M92,46 L100,8 L108,46 Q100,52 92,46 Z", fill: GOLD, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
-    a2("path", { d: "M94,40 Q100,36 106,40 M95,32 Q100,28 105,32 M97,24 Q100,21 103,24", stroke: "#EFA93B", "stroke-width": 2.4, "stroke-linecap": "round", fill: "none" });
-    /* усики по три с каждой стороны */
-    a2("path", { d: "M52,92 L70,95 M52,102 L70,102 M54,112 L70,108 M148,92 L130,95 M148,102 L130,102 M146,112 L130,108", stroke: INK, "stroke-width": 2, opacity: .55, "stroke-linecap": "round", fill: "none" });
-    a2("circle", { cx: 70, cy: 104, r: 6, fill: ROSE, opacity: .55 });
-    a2("circle", { cx: 130, cy: 104, r: 6, fill: ROSE, opacity: .55 });
-    a2("path", { d: "M96,97 Q100,94 104,97 Q100,103 96,97 Z", fill: ROSED });
+    a2("path", { d: "M92,48 L100,10 L108,48 Q100,54 92,48 Z", fill: GOLD, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
+    a2("path", { d: "M94,42 Q100,38 106,42 M95,34 Q100,30 105,34 M97,26 Q100,23 103,26", stroke: "#EFA93B", "stroke-width": 2.4, "stroke-linecap": "round", fill: "none" });
+    /* мягкие усики по два с каждой стороны */
+    a2("path", { d: "M58,96 L72,98 M58,106 L72,104 M142,96 L128,98 M142,106 L128,104", stroke: INK, "stroke-width": 2, opacity: .45, "stroke-linecap": "round", fill: "none" });
+    a2("circle", { cx: 72, cy: 104, r: 6.5, fill: ROSE, opacity: .5 });
+    a2("circle", { cx: 128, cy: 104, r: 6.5, fill: ROSE, opacity: .5 });
+    a2("path", { d: "M96,99 Q100,96 104,99 Q100,105 96,99 Z", fill: ROSED });
 
     var faces = {};
     faces.idle = add(body, "g", { class: "wrd-face-idle" });
-    [[80, 88], [120, 88]].forEach(function (e) {
-      add(faces.idle, "circle", { cx: e[0], cy: e[1], r: 8, fill: INK });
-      add(faces.idle, "circle", { cx: e[0] + 2.8, cy: e[1] - 2.8, r: 2.8, fill: "#fff" });
+    [[81, 90], [119, 90]].forEach(function (e) {
+      add(faces.idle, "circle", { cx: e[0], cy: e[1], r: 8.5, fill: INK });
+      add(faces.idle, "circle", { cx: e[0] + 3, cy: e[1] - 3, r: 3, fill: "#fff" });
+      add(faces.idle, "circle", { cx: e[0] - 2.5, cy: e[1] + 2.5, r: 1.4, fill: "#fff", opacity: .85 });
     });
-    add(faces.idle, "path", { d: "M100,102 Q96,108 90,105 M100,102 Q104,108 110,105", stroke: INK, "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" });
+    add(faces.idle, "path", { d: "M100,104 Q96,110 90,107 M100,104 Q104,110 110,107", stroke: INK, "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" });
 
     faces.joy = add(body, "g", { class: "wrd-face-joy", style: "display:none" });
-    add(faces.joy, "path", { d: "M72,88 Q80,80 88,88 M112,88 Q120,80 128,88", stroke: INK, "stroke-width": 3.5, fill: "none", "stroke-linecap": "round" });
-    add(faces.joy, "path", { d: "M88,102 A12,11 0 0 0 112,102 Z", fill: ROSED, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
-    add(faces.joy, "ellipse", { cx: 100, cy: 109, rx: 6, ry: 4, fill: ROSE });
+    add(faces.joy, "path", { d: "M73,90 Q81,82 89,90 M111,90 Q119,82 127,90", stroke: INK, "stroke-width": 3.5, fill: "none", "stroke-linecap": "round" });
+    add(faces.joy, "path", { d: "M88,104 A12,11 0 0 0 112,104 Z", fill: ROSED, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
+    add(faces.joy, "ellipse", { cx: 100, cy: 111, rx: 6, ry: 4, fill: ROSE });
 
     faces.sad = add(body, "g", { class: "wrd-face-sad", style: "display:none" });
-    add(faces.sad, "path", { d: "M72,90 Q80,96 88,90 M112,90 Q120,96 128,90", stroke: INK, "stroke-width": 3.5, fill: "none", "stroke-linecap": "round" });
-    add(faces.sad, "path", { d: "M68,80 L86,74 M132,80 L114,74", stroke: INK, "stroke-width": 2.5, "stroke-linecap": "round", fill: "none" });
-    add(faces.sad, "path", { d: "M92,112 Q100,105 108,112", stroke: INK, "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" });
-    add(faces.sad, "path", { d: "M74,96 Q68,105 74,109 Q80,105 74,96 Z", fill: "#9BE8F5", stroke: TURQ, "stroke-width": 2 });
+    add(faces.sad, "path", { d: "M73,92 Q81,97 89,92 M111,92 Q119,97 127,92", stroke: INK, "stroke-width": 3.5, fill: "none", "stroke-linecap": "round" });
+    add(faces.sad, "path", { d: "M70,82 L86,77 M130,82 L114,77", stroke: INK, "stroke-width": 2.2, "stroke-linecap": "round", fill: "none", opacity: .8 });
+    add(faces.sad, "path", { d: "M92,113 Q100,107 108,113", stroke: INK, "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" });
+    add(faces.sad, "path", { d: "M74,98 Q69,106 74,110 Q79,106 74,98 Z", fill: "#9BE8F5", stroke: TURQ, "stroke-width": 2 });
 
     faces.wink = add(body, "g", { class: "wrd-face-wink", style: "display:none" });
-    add(faces.wink, "circle", { cx: 80, cy: 88, r: 8, fill: INK });
-    add(faces.wink, "circle", { cx: 82.8, cy: 85.2, r: 2.8, fill: "#fff" });
-    add(faces.wink, "path", { d: "M112,88 Q120,94 128,88", stroke: INK, "stroke-width": 3.5, fill: "none", "stroke-linecap": "round" });
-    add(faces.wink, "path", { d: "M112,76 Q120,72 128,76", stroke: INK, "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" });
-    add(faces.wink, "path", { d: "M92,104 Q100,110 110,104", stroke: INK, "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" });
+    add(faces.wink, "circle", { cx: 81, cy: 90, r: 8.5, fill: INK });
+    add(faces.wink, "circle", { cx: 84, cy: 87, r: 3, fill: "#fff" });
+    add(faces.wink, "path", { d: "M111,90 Q119,96 127,90", stroke: INK, "stroke-width": 3.5, fill: "none", "stroke-linecap": "round" });
+    add(faces.wink, "path", { d: "M111,78 Q119,74 127,78", stroke: INK, "stroke-width": 2.2, fill: "none", "stroke-linecap": "round", opacity: .8 });
+    add(faces.wink, "path", { d: "M92,106 Q100,112 110,106", stroke: INK, "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" });
 
     return { svg: svg, layers: layers, faces: faces, walk: walk,
              pawR: body.querySelector(".wrd-paw-r") };
