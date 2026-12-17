@@ -19,8 +19,12 @@
    • Настроение кота — один голос: экран передаёт героя игре
      (U.game.setHeroApi), а команды настроения идут через
      U.game.mood. Своего таймера возврата у экрана больше нет.
-   • ensureGameHero по-прежнему монтирует героя в пустой
-     .game-hero один раз; гардероб и титул живут как прежде.
+
+   Блок A, доделка (четвёртая правка):
+   • Подмигивание по таймеру: один setInterval, раз в 7 секунд,
+     только пока показан игровой экран и фаза idle. Просит у игры
+     настроение «wink» с возвратом в покой. Снимается при уходе
+     с игрового экрана; во время хода/реакции/сундука не влезает.
    ============================================================ */
 (function () {
 "use strict";
@@ -32,6 +36,7 @@ var app = null, screenEl = null, hudStars = null, navBtns = {};
 var currentId = null, currentApi = null;
 var gameHost = null, gameMounted = false, gameT0 = 0;
 var gameHeroApi = null;
+var winkTimer = 0;
 var toastBox = null;
 
 /* ---------- Декоративная сцена ---------- */
@@ -142,6 +147,22 @@ function ensureGameHero() {
 }
 function gameMood(m, back) {
   if (U.game && U.game.mood) U.game.mood(m, back);
+}
+
+/* ---------- Подмигивание по таймеру ----------
+   Один повторяющийся таймер на игровой экран. Тикает только в
+   покое: во время хода, реакции огра и сундука фаза не idle,
+   и подмигивание не влезает. Снимается при уходе с экрана. */
+function startWink() {
+  stopWink();
+  winkTimer = setInterval(function () {
+    if (currentId !== "game") return;
+    var st = U.game && U.game.state ? U.game.state() : null;
+    if (st && st.phase === "idle") gameMood("wink", true);
+  }, 7000);
+}
+function stopWink() {
+  if (winkTimer) { clearInterval(winkTimer); winkTimer = 0; }
 }
 
 /* ---------- Панель ---------- */
@@ -336,6 +357,7 @@ function wrapApi(fn) {
 
 /* ---------- Навигация ---------- */
 function leaveGameTime() {
+  stopWink();
   if (currentId === "game" && gameT0) {
     var sec = Math.round((util.now() - gameT0) / 1000);
     gameT0 = 0;
@@ -357,6 +379,7 @@ function show(id) {
     screenEl.appendChild(gameHost);
     ensureGameHero();
     gameMood("idle");
+    startWink();
     gameT0 = util.now();
     var st = U.save.state;
     if (!U.game.state().task) {
