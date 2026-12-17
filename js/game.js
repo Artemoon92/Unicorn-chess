@@ -11,14 +11,17 @@
 
    Изменения 0.4.1 (Э1):
    • stats.lupa → stats.hint, streaks.noLupa → streaks.noHint.
-   • stats.safeCaps — взятия без размена: жертва была без защиты
-     и нашу фигуру после взятия не бьют. Считается там же, где
-     прочие взятия — только на стоящем ходе, не на откате.
-   • stats.firstTry — задача решена без единой ошибки.
-   • streaks.calmTasks — серия таких задач подряд; любая ошибка
-     в задаче обнуляет серию при её завершении.
-   • Середина двухходовой охоты задачу не завершает: счётчики
-     задач ждут последнего шага.
+   • stats.safeCaps — взятия без размена (жертва без защиты,
+     нашу фигуру после взятия не бьют), считается на стоящем ходе.
+   • stats.firstTry и streaks.calmTasks — задача без единой ошибки
+     и серия таких задач; середина двухходовой охоты не в счёт.
+
+   Изменения 0.4.2 (Э2):
+   • Награда рисуется в рамке СВОЕГО предмета (wardrobe.decoViewBox)
+     с отступом: раньше общее окно 20 0 160 200 прижимало шляпу
+     к верху овала, а плащ и крылья вываливались за него.
+   • Повторный сундук сбрасывает переход без обратного проигрывания.
+   • В подписи награды — редкость (редкое/особое).
    Экран, огр и анимации — Э4–Э6, здесь не менялись.
 ============================================================ */
 (function () {
@@ -286,12 +289,27 @@ function chestArt() {
   els.chestLid = lid;
   return art;
 }
+/* Рамка предмета с отступом: награда стоит по центру овала
+   и не касается его края. Окно берём у гардероба — оно знает,
+   где предмет лежит на герое. */
+function paddedViewBox(id, k) {
+  var p = String(U.wardrobe.decoViewBox(id)).split(/\s+/).map(Number);
+  if (p.length !== 4 || p.some(function (n) { return !isFinite(n); })) return "0 0 200 210";
+  var dx = p[2] * k, dy = p[3] * k;
+  return [p[0] - dx, p[1] - dy, p[2] + dx * 2, p[3] + dy * 2].join(" ");
+}
 function showItem(item) {
   els.chestItem.textContent = "";
   if (!item) return;
-  var svg = S("svg", { class: "chest-item-art", viewBox: "20 0 160 200" });
-  svg.appendChild(U.wardrobe.decoGroup(item.id));
+  var svg = S("svg", {
+    class: "chest-item-art",
+    viewBox: paddedViewBox(item.id, 0.09),
+    preserveAspectRatio: "xMidYMid meet"
+  });
+  svg.appendChild(U.wardrobe.decoGroup(item.id, 0));
   els.chestItem.appendChild(svg);
+  /* Сброс без обратного проигрывания при повторном сундуке. */
+  els.chestItem.style.transition = "none";
   els.chestItem.style.opacity = "0";
   els.chestItem.style.transform = "scale(.2)";
   later(function () {
@@ -334,9 +352,13 @@ function openChest() {
   els.chestLid.style.transition = "transform .45s cubic-bezier(.2,1.3,.4,1)";
   els.chestLid.style.transform = "rotate(-34deg) translate(-3px,-5px)";
   var item = U.rewards.grantChest();
-  els.chestMsg.textContent = item
-    ? "Награда: " + U.rewards.itemName(item.id) + "!"
-    : "Все украшения уже твои!";
+  if (!item) {
+    els.chestMsg.textContent = "Все украшения уже твои!";
+  } else {
+    var rar = U.rewards.rarityOf(item.id);
+    els.chestMsg.textContent = "Награда: " + U.rewards.itemName(item.id) +
+      (rar === "common" ? "!" : " — " + U.rewards.rarityName(item.id) + "!");
+  }
   showItem(item);
   later(function () {
     U.audio.play("sparkle");
