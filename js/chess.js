@@ -147,7 +147,24 @@
     return map;
   }
 
-  /* ---------- Прямая атакованность (для шахов и рокировки) ---------- */
+  /* ---------- Прямая атакованность (шахи, связки, рокировка) ----------
+     Каждая линия просматривается ОТДЕЛЬНО с немедленным выходом.
+     Общий накопитель на все линии недопустим: своя фигура на
+     следующей линии сбивала уже найденную атаку и шах пропадал. */
+  function sliderHit(pos, f, r, dirs, by, types) {
+    for (var d = 0; d < dirs.length; d++) {
+      var nf = f + dirs[d][0], nr = r + dirs[d][1];
+      while (inB(nf, nr)) {
+        var q = pos.b[idx(nf, nr)];
+        if (q) {
+          if (q.s === by && types.indexOf(q.t) >= 0) return true;
+          break;
+        }
+        nf += dirs[d][0]; nr += dirs[d][1];
+      }
+    }
+    return false;
+  }
   function isAttacked(pos, sq, by) {
     var f = fileOf(sq), r = rankOf(sq), k, nf, nr, p;
     var d = DIR[by];
@@ -172,17 +189,8 @@
         if (p && p.s === by && p.t === "K") return true;
       }
     }
-    var hit = false;
-    rays(pos, f, r, RD, function (to, q) {
-      if (q) { hit = q.s === by && (q.t === "R" || q.t === "Q"); return false; }
-      return true;
-    });
-    if (hit) return true;
-    rays(pos, f, r, BD, function (to, q) {
-      if (q) { hit = q.s === by && (q.t === "B" || q.t === "Q"); return false; }
-      return true;
-    });
-    return hit;
+    if (sliderHit(pos, f, r, RD, by, "RQ")) return true;
+    return sliderHit(pos, f, r, BD, by, "BQ");
   }
   function inCheck(pos, side) {
     var k = kingSq(pos, side);
