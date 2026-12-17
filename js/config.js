@@ -14,7 +14,15 @@
      уровни различаются не только цветом: подпись и палитра
      рамки/ленты берутся отсюда, рисунок — в achievements.js.
    • Каталог украшений, шахматы, генератор, режимы не менялись.
-============================================================ */
+
+   Правки гардероба (четвёртая правка):
+   • Гривы убраны: слот mane заменён на top (топики). Шесть
+     топиков: четыре однотонных обычных, радужный и с узором —
+     редкие. Каталог остаётся 87 предметов, баланс 63/18/6.
+   • Порядок слоёв: плащ теперь поверх тела (читаются плечи и
+     кромка), топик между телом и плащом, под подбородком.
+   • Старые id грив в сейвах —孤儿: фильтруются шагом rewards.
+   ============================================================ */
 (function () {
 "use strict";
 window.U = window.U || {};
@@ -97,10 +105,10 @@ var CFG = {
   /* ============================================================
      ГАРДЕРОБ (§7). Гибрид: якорные слоты и свободные слоты.
      ============================================================ */
-  ANCHORS: ["head", "eyes", "cloak", "wings", "horn", "mane"],
+  ANCHORS: ["head", "eyes", "cloak", "wings", "horn", "top"],
   FREE_SLOTS: { necklace: 2, bracelet: 3, earring: 2, tail: 3 },
   DECO_LAYERS: [
-    "wings", "cloak", "body", "horn", "mane",
+    "wings", "body", "top", "cloak", "horn",
     "head", "eyes", "earring", "necklace", "bracelet", "tail"
   ],
   DECO_RARITY: ["common", "rare", "special"],
@@ -123,7 +131,7 @@ var CFG = {
     cloak:    { short: "Короткий плащ", long: "Длинный плащ", hood: "Плащ с капюшоном" },
     wings:    { feather: "Перьевые крылья", butterfly: "Крылья бабочки", fairy: "Крылья феи" },
     horn:     { spiral: "Витой рог", stripe: "Полосатый рог", gem: "Рог с самоцветами" },
-    mane:     { curls: "Кудрявая грива", wave: "Волнистая грива", crest: "Грива-гребень" },
+    top:      { plain: "Топик", rainbow: "Радужный топик", pattern: "Топик с узором" },
     necklace: { beads: "Бусы", pendant: "Подвеска", chain: "Цепочка" },
     bracelet: { band: "Браслет-лента", beads: "Браслет из бусин", bell: "Браслет с бубенцом" },
     earring:  { drop: "Серьга-капелька", star: "Серьга-звезда", ring: "Серьга-кольцо" },
@@ -132,7 +140,8 @@ var CFG = {
 
   /* ---------- Каталог: 87 предметов ----------
      63 обычных (по одному за спасение), 18 редких, 6 особых
-     (вехи и золотые уровни достижений). Дубли исключены выдачей. */
+     (вехи и золотые уровни достижений). Дубли исключены выдачей.
+     Гривы заменены топиками: 4 обычных однотонных + 2 редких. */
   DECO: [
     /* Головные: 4 формы × 3 цвета = 12 */
     { id: "head-crown-gold",      class: "anchor", slot: "head", family: "crown",     variant: 0, color: "gold",  rarity: "special" },
@@ -189,13 +198,13 @@ var CFG = {
     { id: "horn-gem-gold",        class: "anchor", slot: "horn", family: "gem",       variant: 2, color: "gold",  rarity: "special" },
     { id: "horn-gem-turq",        class: "anchor", slot: "horn", family: "gem",       variant: 2, color: "turq",  rarity: "rare" },
 
-    /* Грива: 3 стиля × 2 цвета = 6 */
-    { id: "mane-curls-rose",      class: "anchor", slot: "mane", family: "curls",     variant: 0, color: "rose",  rarity: "common" },
-    { id: "mane-curls-lav",       class: "anchor", slot: "mane", family: "curls",     variant: 0, color: "lav",   rarity: "common" },
-    { id: "mane-wave-rose",       class: "anchor", slot: "mane", family: "wave",      variant: 1, color: "rose",  rarity: "common" },
-    { id: "mane-wave-lav",        class: "anchor", slot: "mane", family: "wave",      variant: 1, color: "lav",   rarity: "rare" },
-    { id: "mane-crest-rose",      class: "anchor", slot: "mane", family: "crest",     variant: 2, color: "rose",  rarity: "rare" },
-    { id: "mane-crest-lav",       class: "anchor", slot: "mane", family: "crest",     variant: 2, color: "lav",   rarity: "common" },
+    /* Топики вместо грив: 4 однотонных обычных + 2 редких = 6 */
+    { id: "top-plain-rose",       class: "anchor", slot: "top", family: "plain",      variant: 0, color: "rose",  rarity: "common" },
+    { id: "top-plain-turq",       class: "anchor", slot: "top", family: "plain",      variant: 0, color: "turq",  rarity: "common" },
+    { id: "top-plain-lav",        class: "anchor", slot: "top", family: "plain",      variant: 0, color: "lav",   rarity: "common" },
+    { id: "top-plain-gold",       class: "anchor", slot: "top", family: "plain",      variant: 0, color: "gold",  rarity: "common" },
+    { id: "top-rainbow-pearl",    class: "anchor", slot: "top", family: "rainbow",    variant: 1, color: "pearl", rarity: "rare" },
+    { id: "top-pattern-rose",     class: "anchor", slot: "top", family: "pattern",    variant: 2, color: "rose",  rarity: "rare" },
 
     /* Бусы: 3 формы × 3 цвета = 9, два слота (короткое/длинное) */
     { id: "necklace-beads-gold",  class: "free", slot: "necklace", family: "beads",   variant: 0, color: "gold",  rarity: "common" },
