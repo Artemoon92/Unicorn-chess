@@ -24,21 +24,29 @@
    • В подписи награды — редкость (редкое/особое).
 
    Блок A (третья правка):
-   • Колонка огра (.game-ogre) и компактный значок на узком окне:
-     matchMedia 900 px, подписка нативная (постоянная), снимается
-     в destroy. В покое огр неподвижен.
-   • Плашка контекста «тропа · уровень N» над доской.
+   • Колонка огра и компактный значок на узком окне: matchMedia
+     900 px, подписка нативная (постоянная), снимается в destroy.
+     В покое огр неподвижен.
    • Кнопка «Подсказка» с замком и подписью «откроется после
-     первой ошибки»; замок и подпись уходят, когда подсказка открыта.
+     первой ошибки»; замок и подпись уходят при открытии.
    • Настроение кота — один путь: mood() через героя, которого
-     передаёт screens (setHeroApi). Мёртвая запись на .game-hero убрана.
+     передаёт screens (setHeroApi).
    • Реакции огра только после хода ребёнка: злость на верный ход,
-     хохот на зевок, усмешка на «не цель». Возврат в покой по таймеру
-     из общего списка: старт задачи чистит таймеры и гасит реакцию.
-   • Звуки огра ogreLaugh/ogreGrowl/ogreSmirk появятся шагом audio.js;
-     до этого play() тихо пропускает незнакомые имена.
+     хохот на зевок, усмешка на «не цель»; возврат в покой по
+     таймеру из общего списка, старт задачи гасит реакцию.
+   • Звуки огра ogreLaugh/ogreGrowl/ogreSmirk (audio.js).
    • Тайминги 520/1500/800/900/900/700 не менялись — они шага B.
-============================================================ */
+
+   Перекомпоновка (четвёртая правка):
+   • Левая колонка сверху вниз: огр, под ним «Ещё раз», «Заново»
+     и подсказка с подписью, затем сердечки и тропа, в самом низу
+     кот. Opposition: огр у верхних горизонталей, кот у нижних.
+   • Доска в центре; правой колонки больше нет.
+   • Плашка контекста и строка состояния уезжают в шапку: экран
+     даёт им места (U.screens.placeGameHud). Пока экран не обновлён,
+     они живут в центральной колонке как раньше — переходный вид.
+   • Рамки/фон/размеры панелей кота и огра выравниваются в CSS.
+   ============================================================ */
 (function () {
 "use strict";
 window.U = window.U || {};
@@ -433,14 +441,20 @@ function lockSvg() {
   return s;
 }
 
-/* ---------- Монтирование ---------- */
+/* ---------- Монтирование ----------
+   Левая колонка: огр сверху, под ним кнопки и подсказка,
+   затем сердечки и тропа, кот в самом низу. Доска в центре.
+   Плашка контекста и строка состояния уезжают в шапку через
+   экран; пока экран не обновлён — живут в центральной колонке. */
 function mount(container) {
   if (root) return api;
   root = E("div", { class: "game" });
-  var left = E("div", { class: "game-left" });
-  els.ctx = E("div", { class: "game-ctx" });
-  els.boardWrap = E("div", { class: "game-board" });
+  var side = E("div", { class: "game-side" });
+  els.ogre = E("div", { class: "game-ogre" });
+  ogreApi = U.characters.mountOgre(els.ogre);
   var controls = E("div", { class: "game-controls" });
+  var again = E("button", { class: "btn", type: "button", text: "Ещё раз" });
+  var restart = E("button", { class: "btn", type: "button", text: "Заново" });
   var hintbox = E("div", { class: "game-hintbox" });
   els.hintBtn = E("button", { class: "btn game-hint", type: "button", disabled: true });
   els.hintLock = lockSvg();
@@ -449,27 +463,31 @@ function mount(container) {
   els.hintNote = E("div", { class: "game-hintnote", text: "откроется после первой ошибки" });
   hintbox.appendChild(els.hintBtn);
   hintbox.appendChild(els.hintNote);
+  controls.appendChild(again);
+  controls.appendChild(restart);
   controls.appendChild(hintbox);
-  els.status = E("div", { class: "game-status" });
-  left.appendChild(els.ctx);
-  left.appendChild(els.boardWrap);
-  left.appendChild(controls);
-  left.appendChild(els.status);
-  var right = E("div", { class: "game-right" });
+  var spacer = E("div", { class: "game-side-spacer" });
   els.hearts = E("div", { class: "game-hearts" });
   els.trail = E("div", { class: "game-trail" });
   els.hero = E("div", { class: "game-hero", dataset: { mood: "idle" } });
-  var again = E("button", { class: "btn", type: "button", text: "Ещё раз" });
-  var restart = E("button", { class: "btn", type: "button", text: "Заново" });
-  right.appendChild(els.hearts);
-  right.appendChild(els.trail);
-  right.appendChild(els.hero);
-  right.appendChild(again);
-  right.appendChild(restart);
-  /* Огр: отдельная колонка. Пока layout.css не разложил три колонки,
-     узел стоит третьим и не ломает прежнюю двухколоночную сетку. */
-  els.ogre = E("div", { class: "game-ogre" });
-  ogreApi = U.characters.mountOgre(els.ogre);
+  side.appendChild(els.ogre);
+  side.appendChild(controls);
+  side.appendChild(spacer);
+  side.appendChild(els.hearts);
+  side.appendChild(els.trail);
+  side.appendChild(els.hero);
+  var center = E("div", { class: "game-center" });
+  els.ctx = E("div", { class: "game-ctx" });
+  els.status = E("div", { class: "game-status" });
+  els.boardWrap = E("div", { class: "game-board" });
+  if (U.screens && U.screens.placeGameHud) {
+    U.screens.placeGameHud(els.ctx, els.status);
+  } else {
+    center.appendChild(els.ctx);
+    center.appendChild(els.boardWrap);
+    center.appendChild(els.status);
+  }
+  if (!els.boardWrap.parentNode) center.appendChild(els.boardWrap);
   els.chest = E("div", { class: "game-chest hidden" });
   els.chest.appendChild(chestArt());
   els.chestItem = E("div", { class: "chest-item" });
@@ -480,9 +498,8 @@ function mount(container) {
   els.chest.appendChild(els.chestMsg);
   els.chest.appendChild(els.chestOpen);
   els.chest.appendChild(els.chestNext);
-  root.appendChild(left);
-  root.appendChild(right);
-  root.appendChild(els.ogre);
+  root.appendChild(side);
+  root.appendChild(center);
   root.appendChild(els.chest);
   container.appendChild(root);
   board = U.board.mount(els.boardWrap, { onCell: onCell });
