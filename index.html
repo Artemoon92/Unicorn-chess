@@ -8,10 +8,10 @@
 <meta name="description" content="Шахматный тренажёр антизевка для детей 5–6 лет: три тропы, подсказка после первой ошибки, офлайн без сборки.">
 <title>Единорого-коты спасают принцессу</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23A78BFA'/><path d='M50 16 L58 40 L84 40 L63 55 L71 82 L50 66 L29 82 L37 55 L16 40 L42 40 Z' fill='%23FFD166' stroke='%233A2E55' stroke-width='4' stroke-linejoin='round'/></svg>">
-<link rel="stylesheet" href="css/tokens.css?v=0.4.0">
+<link rel="stylesheet" href="css/tokens.css?v=0.4.1">
 <link rel="stylesheet" href="css/base.css?v=0.4.0">
 <link rel="stylesheet" href="css/layout.css?v=0.4.5">
-<link rel="stylesheet" href="css/board.css?v=0.4.0">
+<link rel="stylesheet" href="css/board.css?v=0.4.1">
 <link rel="stylesheet" href="css/ui.css?v=0.4.3">
 <link rel="stylesheet" href="css/screens.css?v=0.4.3">
 <link rel="stylesheet" href="css/fx.css?v=0.4.0">
@@ -56,6 +56,10 @@
      группе headart между плащом и слоем головных уборов — paint()
      её не очищает, голова больше не исчезает при перерисовке;
      капюшон прежний, сидит под головой и обрамляет лицо кромкой.
+     Блок B: плавный ход временной копией за 180 мс (220 мс при
+     взятии), оливковые метки последнего хода на двух клетках,
+     ответ огра в наказании и втором шаге охоты тоже анимируется,
+     метки гасятся при старте, рестарте и переходе шага.
      Метки ниже — по числу правок каждого файла в раунде 0.4;
      этот index.html выдаётся один раз в конце блока правок. -->
 <script src="js/config.js?v=0.4.5"></script>
@@ -67,9 +71,9 @@
 <script src="vendor/js-chess-engine.js?v=0.4.0"></script>
 <script src="js/engine.js?v=0.4.0"></script>
 <script src="js/gen.js?v=0.4.0"></script>
-<script src="js/board.js?v=0.4.0"></script>
+<script src="js/board.js?v=0.4.1"></script>
 <script src="js/fx.js?v=0.4.0"></script>
-<script src="js/game.js?v=0.4.5"></script>
+<script src="js/game.js?v=0.4.6"></script>
 <script src="js/modes.js?v=0.4.0"></script>
 <script src="js/rewards.js?v=0.4.2"></script>
 <script src="js/wardrobe.js?v=0.4.4"></script>
