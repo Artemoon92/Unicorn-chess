@@ -49,6 +49,12 @@
    Правки вида (пятая правка):
    • Подпись дебюта переписана: «Дебют: развивай фигуры,
      захватывай центр».
+
+   Блок B (шестая правка):
+   • Плавный ход временной копией за 180 мс (220 мс при взятии).
+   • Оливковые метки последнего хода на двух клетках.
+   • Ответ огра в наказании и втором шаге охоты тоже анимируется.
+   • Метки гасятся при старте, рестарте и переходе шага.
    ============================================================ */
 (function () {
 "use strict";
@@ -145,6 +151,7 @@ function start(mode, level, seed) {
   U.save.update(function (s) { s.currentMode = mode; });
   resetRitual();
   board.render(task.pos);
+  board.last(null);
   renderHearts(); renderTrail(); renderCtx();
   mood("idle");
   if (C.inCheck(task.pos, U_)) {
@@ -161,6 +168,7 @@ function resetRitual() {
   kittyShown = false;
   board.clearGhost(); board.clearLines(); board.threats(null);
   board.setMoves([]); board.select(-1); board.mark({});
+  board.last(null);
   board.setInteractive(true);
   syncHint();
 }
@@ -217,13 +225,24 @@ function doMove(m) {
   phase = "anim";
   board.setInteractive(false);
   board.clearLines();
-  board.render(e.pos);
+  var piece = task.pos.b[m.from];
   U.audio.play(m.capture ? "capture" : "move");
-  U.fx.sparks.apply(null, cellCenter(m.to));
   U.save.update(function (s) { s.stats.moves++; });
-  if (verdict.kind === "blunder") return blunder(e, m);
-  if (verdict.kind === "goal") return solved(e, m);
-  return notGoal(verdict.msg);
+  
+  /* Блок B: плавный ход временной копией; при взятии в момент удара
+     играет крошки, затем перерисовка и метки последнего хода. */
+  board.animate(m, piece, m.capture, {
+    impact: function () {
+      if (m.capture) U.fx.sparks.apply(null, cellCenter(m.to));
+    },
+    done: function () {
+      board.render(e.pos);
+      board.last({ from: m.from, to: m.to });
+      if (verdict.kind === "blunder") return blunder(e, m);
+      if (verdict.kind === "goal") return solved(e, m);
+      return notGoal(verdict.msg);
+    }
+  });
 }
 function solved(e, m) {
   var mid = task.steps && task.stepIndex < task.steps.length - 1;
@@ -264,7 +283,8 @@ function solved(e, m) {
   later(function () { start(task.mode, task.level, null); }, 900);
 }
 /* Второй ход двухходовой охоты: тихий ответ огра уже посчитан
-   генератором; показываем его стрелкой и открываем вторую добычу. */
+   генератором; показываем его стрелкой и открываем вторую добычу.
+   Блок B: ответ огра анимируется временной копией. */
 function advanceStep() {
   task.stepIndex++;
   var st = task.steps[task.stepIndex];
@@ -274,10 +294,26 @@ function advanceStep() {
   map = C.attackMap(task.pos);
   board.render(task.pos);
   resetRitual();
-  if (st.reply) board.lines(st.reply.to, [st.reply.from], []);
-  U.audio.play("back");
-  mood("idle");
-  say("Огр ответил. Теперь забери вторую фигуру!");
+  if (st.reply) {
+    board.lines(st.reply.to, [st.reply.from], []);
+    var replyPiece = st.pos.b[st.reply.from];
+    board.animate(st.reply, replyPiece, st.reply.capture, {
+      impact: function () {
+        if (st.reply.capture) U.fx.sparks.apply(null, cellCenter(st.reply.to));
+      },
+      done: function () {
+        board.render(st.pos);
+        board.last({ from: st.reply.from, to: st.reply.to });
+        U.audio.play("back");
+        mood("idle");
+        say("Огр ответил. Теперь забери вторую фигуру!");
+      }
+    });
+  } else {
+    U.audio.play("back");
+    mood("idle");
+    say("Огр ответил. Теперь забери вторую фигуру!");
+  }
 }
 function notGoal(msg) {
   errors++;
@@ -314,27 +350,48 @@ function blunder(e, m) {
     board.lines(pm.to, [pm.from], []);
     say("Огр с " + C.sqName(pm.from) + " съел фигуру!");
     later(function () {
-      board.render(C.applyMove(e.pos, pm));
-      U.audio.play("chomp");
-      U.fx.crumbs.apply(null, cellCenter(pm.to));
+      var punishPos = C.applyMove(e.pos, pm);
+      var ogrePiece = e.pos.b[pm.from];
+      /* Блок B: ответ огра анимируется временной копией. */
+      board.animate(pm, ogrePiece, pm.capture, {
+        impact: function () {
+          U.audio.play("chomp");
+          U.fx.crumbs.apply(null, cellCenter(pm.to));
+        },
+        done: function () {
+          board.render(punishPos);
+          board.last({ from: pm.from, to: pm.to });
+          var softRestart = hearts <= 0;
+          if (softRestart) {
+            hearts = CFG.HEARTS_PER_TASK;
+            renderHearts();
+          }
+          resetRitual();
+          mood("idle");
+          if (softRestart && justUnlocked) say("Начнём сначала. Подсказка открыта — нажми её!");
+          else if (justUnlocked) say("Подсказка открыта! Нажми — увидишь угрозы и защиту.");
+          else if (softRestart) say("Ничего! Попробуем снова.");
+          if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
+        }
+      });
     }, 520);
   } else {
     say("Огр чуть не съел фигуру! Проверь защиту.");
+    later(function () {
+      var softRestart = hearts <= 0;
+      if (softRestart) {
+        hearts = CFG.HEARTS_PER_TASK;
+        renderHearts();
+      }
+      board.render(task.pos);
+      resetRitual();
+      mood("idle");
+      if (softRestart && justUnlocked) say("Начнём сначала. Подсказка открыта — нажми её!");
+      else if (justUnlocked) say("Подсказка открыта! Нажми — увидишь угрозы и защиту.");
+      else if (softRestart) say("Ничего! Попробуем снова.");
+      if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
+    }, 1500);
   }
-  later(function () {
-    var softRestart = hearts <= 0;
-    if (softRestart) {
-      hearts = CFG.HEARTS_PER_TASK;
-      renderHearts();
-    }
-    board.render(task.pos);
-    resetRitual();
-    mood("idle");
-    if (softRestart && justUnlocked) say("Начнём сначала. Подсказка открыта — нажми её!");
-    else if (justUnlocked) say("Подсказка открыта! Нажми — увидишь угрозы и защиту.");
-    else if (softRestart) say("Ничего! Попробуем снова.");
-    if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
-  }, 1500);
 }
 
 /* ---------- Сундук ---------- */
