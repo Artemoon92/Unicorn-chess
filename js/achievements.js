@@ -1,8 +1,17 @@
 /* ============================================================
-   achievements.js — достижения и бейджи (§7, §11). Тринадцатый <script>.
+   achievements.js — достижения и бейджи (§7, §11).
+   Пятнадцатый <script>.
    6 основных (прогресс в сейве) + 4 производных от статистики.
    track() идемпотентна: выдаёт один раз, особенные — через rewards.
-   ============================================================ */
+
+   Изменения 0.4.3 (Э1):
+   • Семья noLupa → noHint, название «Без подсказки»,
+     прогресс берётся из streaks.noHint.
+   • «Охотник» считается по stats.safeCaps — взятия без размена,
+     а не по всем съеденным фигурам.
+   • Три уровня на семью, 12 семей и новые рамки/ленты — Э3.
+     Рисунок бейджа пока прежний, его меняет Э3.
+============================================================ */
 (function () {
   "use strict";
   window.U = window.U || {};
@@ -13,10 +22,10 @@
   var LIST = [
     { id: "firstRescue", title: "Первое спасение", kid: "Спаси принцессу", stored: true },
     { id: "cleanPaws", title: "Чистые лапки", kid: "10 ходов без зевков", stored: true },
-    { id: "hunter", title: "Охотник", kid: "10 даровых взятий", stored: true },
+    { id: "hunter", title: "Охотник", kid: "10 взятий без размена", stored: true },
     { id: "shield", title: "Щит", kid: "10 спасений фигуры", stored: true },
     { id: "savior", title: "Спаситель королевства", kid: "5 принцесс", stored: true },
-    { id: "noLupa", title: "Без лупы", kid: "10 ходов сам, без лупы", stored: true },
+    { id: "noHint", title: "Без подсказки", kid: "10 ходов сам, без подсказки", stored: true },
     { id: "firstSteps", title: "Первые шаги", kid: "10 ходов", goal: 10 },
     { id: "stargazer", title: "Звездочёт", kid: "20 звёзд", goal: 20 },
     { id: "fashionista", title: "Модник", kid: "5 украшений", goal: 5 },
@@ -44,10 +53,10 @@
       var p = s.ach.progress;
       p.firstRescue = Math.min(s.princesses.length, CFG.ACH_GOALS.firstRescue);
       p.cleanPaws = Math.max(p.cleanPaws, s.streaks.clean);
-      p.hunter = s.eaten;
+      p.hunter = s.stats.safeCaps;
       p.shield = s.modes.shield.solved;
       p.savior = s.princesses.length;
-      p.noLupa = Math.max(p.noLupa, s.streaks.noLupa);
+      p.noHint = Math.max(p.noHint, s.streaks.noHint);
     });
     st = U.save.state;
     var fresh = [];
@@ -94,7 +103,7 @@
     else if (id === "hunter") { p("M50,28 L56,40 L56,58 L44,58 L44,40 Z"); p("M36,58 L64,58 L64,64 L36,64 Z"); p("M46,64 L54,64 L54,72 L46,72 Z"); }
     else if (id === "shield") p("M50,30 L68,38 C68,58 60,68 50,72 C40,68 32,58 32,38 Z");
     else if (id === "savior") { p("M36,70 L36,44 L64,44 L64,70 Z"); p("M32,44 L50,26 L68,44 Z"); g.appendChild(S("rect", { x: 45, y: 54, width: 10, height: 16, rx: 5, fill: CREAM })); }
-    else if (id === "noLupa") {
+    else if (id === "noHint") {
       g.appendChild(S("circle", { cx: 46, cy: 46, r: 14, fill: "none", "stroke-width": 4 }));
       p("M56,56 L68,68", { fill: "none", "stroke-width": 5, "stroke-linecap": "round" });
       p("M32,66 L66,32", { fill: "none", stroke: "#FF5A5F", "stroke-width": 5, "stroke-linecap": "round" });
