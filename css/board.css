@@ -8,11 +8,8 @@ board.css — доска и подсветки (§11). Пара к js/board.js.
 .brd{
 position:relative;
 width:min(var(--board),100%);
-border:var(--board-frame) solid var(--ink);
-border-radius:var(--r-board);
 overflow:hidden;
 background:var(--cell-l);
-box-shadow:var(--shadow-panel);
 user-select:none;
 }
 .brd-grid{
@@ -32,17 +29,18 @@ cursor:pointer;
 }
 .brd-cell.light{background-color:var(--cell-l)}
 .brd-cell.dark{background-color:var(--cell-d)}
-/* координаты: буквы на нижней горизонтали, цифры на левой вертикали;
-   цвет — противоположный клетке, чтобы читался на обоих фонах */
+/* координаты: буквы на нижней горизонтали (слева), цифры на правой
+   вертикали (сверху); цвет — противоположный клетке, чтобы читался
+   на обоих фонах */
 .brd-cell[data-r="1"]::before{
 content:attr(data-f);
-position:absolute;right:6%;bottom:2%;
+position:absolute;left:6%;bottom:2%;
 font-size:var(--fs-cell);opacity:.85;
 pointer-events:none;z-index:3;
 }
-.brd-cell[data-f="a"]::after{
+.brd-cell[data-f="h"]::after{
 content:attr(data-r);
-position:absolute;left:6%;top:2%;
+position:absolute;right:6%;top:2%;
 font-size:var(--fs-cell);opacity:.85;
 pointer-events:none;z-index:3;
 }
@@ -58,10 +56,12 @@ width:87.5%;height:87.5%;
 pointer-events:none;
 transition:opacity var(--dur-fast) var(--ease);
 }
-/* выделение выбранной фигуры */
-.brd-cell.sel{
-box-shadow:inset 0 0 0 3px var(--hl-select),inset 0 0 0 7px rgba(78,205,196,.22);
-}
+/* последний ход: оливковый цвет на обеих клетках */
+.brd-cell.light.last-move{background-color:var(--last-move-l)}
+.brd-cell.dark.last-move{background-color:var(--last-move-d)}
+/* выделение выбранной фигуры: зелёная заливка */
+.brd-cell.light.sel{background-color:var(--hl-sel-l)}
+.brd-cell.dark.sel{background-color:var(--hl-sel-d)}
 /* цель задания и мягкая подсказка */
 .brd-cell.target{box-shadow:inset 0 0 0 3px var(--hl-target)}
 .brd-cell.hint{box-shadow:inset 0 0 0 3px var(--hl-hint);animation:brd-pulse 1.1s var(--ease) infinite}
@@ -74,20 +74,16 @@ box-shadow:inset 0 0 0 3px var(--hl-select),inset 0 0 0 7px rgba(78,205,196,.22)
 .brd-cell.kit-atk.kit-def{
 box-shadow:inset 0 0 0 4px var(--danger),inset 0 0 0 8px rgba(61,201,111,.55);
 }
-/* кружки легальных ходов: свой вариант для светлой и тёмной клетки */
-.brd-cell.light.dot{
+/* кружки легальных ходов: зелёные горошины на обоих фонах */
+.brd-cell.dot{
 background-image:radial-gradient(circle closest-side,
-rgba(26,26,26,.34) 0 30%,rgba(26,26,26,.12) 31% 38%,transparent 39%);
+var(--dot) 0 30%,transparent 31%);
 }
-.brd-cell.dark.dot{
-background-image:radial-gradient(circle closest-side,
-rgba(255,255,255,.44) 0 30%,rgba(255,255,255,.18) 31% 38%,transparent 39%);
-}
-/* кольцо взятия вокруг вражеской фигуры: красное на обоих фонах */
+/* кольцо взятия вокруг вражеской фигуры: зелёное на обоих фонах */
 .brd-cell.cap,
 .brd-cell.dot.cap{
 background-image:radial-gradient(circle closest-side,
-transparent 0 62%,var(--danger) 63% 78%,transparent 79%);
+transparent 0 62%,var(--dot) 63% 78%,transparent 79%);
 }
 /* призрак хода: поверх вражеской фигуры, исходная приглушена */
 .brd-fig.ghost{
