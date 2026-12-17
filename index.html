@@ -8,13 +8,13 @@
 <meta name="description" content="Шахматный тренажёр антизевка для детей 5–6 лет: три тропы, подсказка Котика, офлайн без сборки.">
 <title>Единорого-коты спасают принцессу</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23A78BFA'/><path d='M50 16 L58 40 L84 40 L63 55 L71 82 L50 66 L29 82 L37 55 L16 40 L42 40 Z' fill='%23FFD166' stroke='%233A2E55' stroke-width='4' stroke-linejoin='round'/></svg>">
-<link rel="stylesheet" href="css/tokens.css?v=0.2.1">
-<link rel="stylesheet" href="css/base.css?v=0.2.1">
-<link rel="stylesheet" href="css/layout.css?v=0.2.1">
-<link rel="stylesheet" href="css/board.css?v=0.2.1">
-<link rel="stylesheet" href="css/ui.css?v=0.2.1">
-<link rel="stylesheet" href="css/screens.css?v=0.2.1">
-<link rel="stylesheet" href="css/fx.css?v=0.2.1">
+<link rel="stylesheet" href="css/tokens.css?v=0.3.0">
+<link rel="stylesheet" href="css/base.css?v=0.3.0">
+<link rel="stylesheet" href="css/layout.css?v=0.3.0">
+<link rel="stylesheet" href="css/board.css?v=0.3.0">
+<link rel="stylesheet" href="css/ui.css?v=0.3.0">
+<link rel="stylesheet" href="css/screens.css?v=0.3.0">
+<link rel="stylesheet" href="css/fx.css?v=0.3.0">
 </head>
 <body>
 <div id="app" class="app">
@@ -23,22 +23,27 @@
 <canvas id="fx" class="fx-canvas"></canvas>
 <noscript><div class="boot-fail">Для игры нужен включённый JavaScript.</div></noscript>
 
-<script src="js/config.js?v=0.2.1"></script>
-<script src="js/util.js?v=0.2.1"></script>
-<script src="js/save.js?v=0.2.1"></script>
-<script src="js/audio.js?v=0.2.1"></script>
-<script src="js/chess.js?v=0.2.1"></script>
-<script src="js/gen.js?v=0.2.1"></script>
-<script src="js/board.js?v=0.2.1"></script>
-<script src="js/fx.js?v=0.2.1"></script>
-<script src="js/game.js?v=0.2.1"></script>
-<script src="js/modes.js?v=0.2.1"></script>
-<script src="js/rewards.js?v=0.2.1"></script>
-<script src="js/wardrobe.js?v=0.2.1"></script>
-<script src="js/achievements.js?v=0.2.1"></script>
-<script src="js/screens.js?v=0.2.1"></script>
-<script src="js/main.js?v=0.2.1"></script>
+<!-- Порядок подключения менять нельзя. Единственный глобальный U,
+     обычные скрипты без модулей и сборки. Движок-ассистент идёт
+     после chess.js и до gen.js: gen обращается к U.engine, а
+     адаптер — к U.chess. Без файла библиотеки игра работает:
+     адаптер сообщает «недоступно», генератор берёт эвристику. -->
+<script src="js/config.js?v=0.3.0"></script>
+<script src="js/util.js?v=0.3.0"></script>
+<script src="js/save.js?v=0.3.0"></script>
+<script src="js/audio.js?v=0.3.0"></script>
+<script src="js/chess.js?v=0.3.0"></script>
 <script src="vendor/js-chess-engine.js?v=0.3.0"></script>
-<script src="js/engine.js?v=0.3.0"></script>  
+<script src="js/engine.js?v=0.3.0"></script>
+<script src="js/gen.js?v=0.3.0"></script>
+<script src="js/board.js?v=0.3.0"></script>
+<script src="js/fx.js?v=0.3.0"></script>
+<script src="js/game.js?v=0.3.0"></script>
+<script src="js/modes.js?v=0.3.0"></script>
+<script src="js/rewards.js?v=0.3.0"></script>
+<script src="js/wardrobe.js?v=0.3.0"></script>
+<script src="js/achievements.js?v=0.3.0"></script>
+<script src="js/screens.js?v=0.3.0"></script>
+<script src="js/main.js?v=0.3.0"></script>
 </body>
 </html>
