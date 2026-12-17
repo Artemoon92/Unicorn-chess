@@ -114,6 +114,24 @@ transform:translate(-50%,-50%) scale(1.06);
 pointer-events:none;
 opacity:.92;
 }
+/* временная копия фигуры в движении: клетку, размер и длительность
+   перехода ставит board.js по фактическим размерам доски, поэтому
+   здесь только слой, запрет указателя и свойство анимации;
+   анимация только transform, работает и после переворота доски */
+.brd-fig.moving{
+position:absolute;
+z-index:calc(var(--z-figs) + 6);
+pointer-events:none;
+transition-property:transform;
+transition-timing-function:var(--ease);
+will-change:transform;
+}
+/* взятая фигура в момент удара: быстрая усадка с растворением */
+.brd-fig.captured{
+transition:transform .12s var(--ease),opacity .12s var(--ease);
+transform:scale(.45);
+opacity:0;
+}
 @keyframes brd-pulse{
 50%{box-shadow:inset 0 0 0 5px var(--hl-hint)}
 }
