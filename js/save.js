@@ -19,6 +19,16 @@
    • stats.safeCaps — взятия без размена.
    • deco.worn оставлен до Э2: его читает текущий гардероб.
      Источник истины по ношению — слоты; worn уйдёт в Э2.
+
+   Вторая правка (топики):
+   • Слоты больше не зашиваются руками: якорные из CFG.ANCHORS,
+     свободные из CFG.FREE_SLOTS. Раньше в дефолтах стоял mane и
+     не было top — надетый топик стирался при каждой загрузке,
+     а сброс его не снимал.
+   • Чистка при загрузке и сбросе: из unlocked убираются id, которых
+     нет в каталоге (сироты грив), из якорей — чужие слоты и id
+     вне каталога, свободные слоты приводятся к длине из config.
+     Счётчик «Модник» и сводка больше не завышаются.
    ============================================================ */
 (function () {
   "use strict";
@@ -41,7 +51,7 @@
   }
 
   /* Прогресс и уровни заводим по семьям из config.ACH_GOALS:
-     в Э3 список семей вырастет до 12 — дефолты подхватят сами. */
+     список семей может расти — дефолты подхватят сами. */
   function achDefaults() {
     var progress = {}, tiers = {};
     Object.keys(CFG.ACH_GOALS).forEach(function (k) {
@@ -51,23 +61,22 @@
     return { progress: progress, tiers: tiers, unlocked: [] };
   }
 
-  /* Слоты украшений. Состав и порядок зафиксированы ТЗ 0.4.0:
-     якорные — по одному предмету; свободные — по позициям
-     (бусы: короткое/длинное; браслеты: по лапам; серьги: левое/правое
-     ухо; хвост: три позиции по длине). В Э2 сверить с config. */
+  /* Слоты украшений — из config: якорные по одному предмету,
+     свободные по позициям. Пустой слот — пустая строка, не null. */
   function decoDefaults() {
+    var anchors = {};
+    CFG.ANCHORS.forEach(function (k) { anchors[k] = ""; });
+    var free = {};
+    Object.keys(CFG.FREE_SLOTS).forEach(function (k) {
+      var arr = [];
+      for (var i = 0; i < CFG.FREE_SLOTS[k]; i++) arr.push("");
+      free[k] = arr;
+    });
     return {
       unlocked: [],                 // открытые предметы (id)
       worn: [],                     // старый список ношения, до Э2
-      anchors: {
-        head: "", eyes: "", cloak: "", wings: "", horn: "", mane: ""
-      },
-      free: {
-        necklace: ["", ""],
-        bracelet: ["", "", ""],
-        earring: ["", ""],
-        tail: ["", "", ""]
-      }
+      anchors: anchors,
+      free: free
     };
   }
 
@@ -136,6 +145,35 @@
     });
   }
 
+  /* ---------- Чистка слотов и сирот ----------
+     Каталог мог измениться (гривы → топики): убираем id вне
+     каталога, чужие слоты и приводим длины свободных слотов. */
+  function sanitizeDeco() {
+    var d = state.deco;
+    var known = {};
+    CFG.DECO.forEach(function (it) { known[it.id] = true; });
+    d.unlocked = d.unlocked.filter(function (id) { return known[id]; });
+    Object.keys(d.anchors).forEach(function (k) {
+      if (CFG.ANCHORS.indexOf(k) < 0) delete d.anchors[k];
+    });
+    CFG.ANCHORS.forEach(function (k) {
+      var v = d.anchors[k];
+      if (typeof v !== "string" || (v && !known[v])) d.anchors[k] = "";
+    });
+    Object.keys(d.free).forEach(function (k) {
+      if (!(k in CFG.FREE_SLOTS)) delete d.free[k];
+    });
+    Object.keys(CFG.FREE_SLOTS).forEach(function (k) {
+      var want = CFG.FREE_SLOTS[k], arr = d.free[k];
+      if (!Array.isArray(arr)) arr = d.free[k] = [];
+      while (arr.length < want) arr.push("");
+      if (arr.length > want) arr.length = want;
+      for (var i = 0; i < arr.length; i++) {
+        if (typeof arr[i] !== "string" || (arr[i] && !known[arr[i]])) arr[i] = "";
+      }
+    });
+  }
+
   /* ---------- Схема ----------
      Миграций нет (0.4.0, по согласованию): несовпадение схемы —
      дефолты. Звук — настройка, а не прогресс, его переносим. */
@@ -160,6 +198,7 @@
         /* битый сейв → остаёмся на дефолтах */
       }
     }
+    sanitizeDeco();
     state.stats.sessions += 1;
     persist();
     return state;
@@ -203,6 +242,7 @@
   // Полный сброс (уголок родителей). Объект state тот же.
   function reset() {
     mergeKnown(state, defaults());
+    sanitizeDeco();
     flush();
     return state;
   }
