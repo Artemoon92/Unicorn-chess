@@ -4,6 +4,10 @@
    и сообщает намерения через onCell. Спрайты — утончённые
    классические силуэты стаунтона; конь — профиль с потоком гривы,
    мордой с ноздрёй и ртом, хохолком и вогнутым пьедесталом.
+   Блок B: метки последнего хода на двух клетках, плавный ход и
+   взятие временной копией (180 и 220 мс), чистая отмена анимации
+   при рестарте; вся геометрия берётся по фактическим клеткам,
+   поэтому будущий переворот доски ничего не сломает.
 ============================================================ */
 (function () {
 "use strict";
@@ -11,6 +15,9 @@ window.U = window.U || {};
 var CFG = U.config, C = U.chess, util = U.util;
 var N = C.SIZE, U_ = CFG.SIDE_U, O_ = CFG.SIDE_O;
 var S = util.svg, E = util.el;
+/* Тайминги блока B: тихий ход и взятие временной копией.
+   Игра согласуется через колбэки и миллисекунды не знает. */
+var MOVE_MS = 180, CAPTURE_MS = 220, CAP_SETTLE = 120;
 /* ---------- Утончённый силуэт: общие приёмы ----------
    Обводка 3 держит форму на любом фоне, гравировка 2.2 даёт
    детали. Корпуса с талией, база из плиты и раструба. */
@@ -139,8 +146,20 @@ function mount(container, opts) {
   wrap.appendChild(grid);
   wrap.appendChild(lines);
   container.appendChild(wrap);
-  var pos = null, moves = [], ghostM = null, interactive = true, drag = null;
-  function center(i) { return [C.fileOf(i) * 64 + 32, C.rankOf(i) * 64 + 32]; }
+  var pos = null, moves = [], ghostM = null, interactive = true, drag = null, anim = null;
+  /* Центр клетки в системе линий (0..512): по фактическим размерам
+     клеток, а не по буквам и цифрам — переворот доски не сломает. */
+  function center(i) {
+    var el = cells[i];
+    var gw = grid.offsetWidth || 512, gh = grid.offsetHeight || 512;
+    return [(el.offsetLeft + el.offsetWidth / 2) / gw * 512,
+            (el.offsetTop + el.offsetHeight / 2) / gh * 512];
+  }
+  /* Центр клетки в пикселях обёртки: для временной копии. */
+  function centerPx(i) {
+    var el = cells[i];
+    return [el.offsetLeft + el.offsetWidth / 2, el.offsetTop + el.offsetHeight / 2];
+  }
   function cellAt(x, y) {
     var rect = grid.getBoundingClientRect();
     var f = Math.floor((x - rect.left) / rect.width * N);
@@ -157,6 +176,15 @@ function mount(container, opts) {
     if (g && g.parentNode) g.parentNode.removeChild(g);
     cells[ghostM.to].classList.remove("ghostring");
     ghostM = null;
+  }
+  /* Отмена анимации: копий и таймеров не остаётся. Вызывается
+     сама при любой перерисовке и при уничтожении доски. */
+  function cancelAnim() {
+    if (!anim) return;
+    clearTimeout(anim.t1); clearTimeout(anim.t2);
+    if (anim.el && anim.el.parentNode) anim.el.parentNode.removeChild(anim.el);
+    if (anim.srcEl) anim.srcEl.style.visibility = "";
+    anim = null;
   }
   function down(e) {
     if (!interactive || !pos) return;
@@ -201,6 +229,7 @@ function mount(container, opts) {
   var api = {
     render: function (p) {
       pos = p;
+      cancelAnim();
       clearGhost(); clearDots();
       cells.forEach(function (c, i) {
         var old = c.querySelector(".brd-fig");
@@ -221,6 +250,55 @@ function mount(container, opts) {
     select: function (i) {
       cells.forEach(function (c) { c.classList.remove("sel"); });
       if (i >= 0) cells[i].classList.add("sel");
+    },
+    /* Последний ход: оливковые метки на клетках откуда и куда.
+       Живут между перерисовками; игра гасит их через last(null)
+       при рестарте и новой задаче. */
+    last: function (m) {
+      cells.forEach(function (c) { c.classList.remove("last-move"); });
+      if (!m) return;
+      cells[m.from].classList.add("last-move");
+      cells[m.to].classList.add("last-move");
+    },
+    /* Плавный ход: временная копия едет с клетки на клетку, исходная
+       фигура на это время спрятана. При взятии в момент удара жертва
+       усаживается и растворяется, игра получает удар (impact) для
+       крошек и звука, затем готово (done). cbs = {impact, done}. */
+    animate: function (m, piece, captured, cbs) {
+      cancelAnim();
+      var fromCell = cells[m.from], toCell = cells[m.to];
+      var srcEl = fromCell.querySelector(".brd-fig");
+      var el = figSvg(piece.s, piece.t, "moving");
+      var w = fromCell.offsetWidth * 0.875;
+      el.style.width = w + "px";
+      el.style.height = w + "px";
+      var a = centerPx(m.from), b = centerPx(m.to);
+      el.style.left = a[0] + "px";
+      el.style.top = a[1] + "px";
+      el.style.transform = "translate(-50%,-50%)";
+      wrap.appendChild(el);
+      if (srcEl) srcEl.style.visibility = "hidden";
+      void el.offsetWidth; /* закрепить старт, чтобы переход пошёл отсюда */
+      var ms = captured ? CAPTURE_MS : MOVE_MS;
+      el.style.transitionDuration = ms + "ms";
+      el.style.transform = "translate(-50%,-50%) translate(" + (b[0] - a[0]) + "px," + (b[1] - a[1]) + "px)";
+      anim = { el: el, srcEl: srcEl, t1: 0, t2: 0 };
+      function finish() {
+        anim = null;
+        if (el.parentNode) el.parentNode.removeChild(el);
+        if (srcEl) srcEl.style.visibility = "";
+        if (cbs && cbs.done) cbs.done();
+      }
+      anim.t1 = setTimeout(function () {
+        if (captured) {
+          var victim = toCell.querySelector(".brd-fig:not(.moving)");
+          if (victim) victim.classList.add("captured");
+          if (cbs && cbs.impact) cbs.impact();
+          anim.t2 = setTimeout(finish, CAP_SETTLE);
+        } else {
+          finish();
+        }
+      }, ms);
     },
     ghost: function (m) {
       clearGhost();
@@ -276,6 +354,7 @@ function mount(container, opts) {
     },
     setInteractive: function (b) { interactive = !!b; },
     destroy: function () {
+      cancelAnim();
       grid.removeEventListener("pointerdown", down);
       grid.removeEventListener("pointermove", move);
       grid.removeEventListener("pointerup", up);
