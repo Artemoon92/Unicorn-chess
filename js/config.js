@@ -5,19 +5,19 @@
    от других файлов не зависит. Изменяемые настройки игрока
    (звук, прогресс) живут в save.js, не здесь.
 
-   Изменения 0.4.0 (Э1):
-   • VERSION 0.4.0, SAVE_SCHEMA 2. Миграций нет по согласованию:
-     сейв чужой схемы уходит на дефолты (звук переносится).
-   • LUPA_ALWAYS_FREE → HINT_ALWAYS_FREE,
-     ACH_GOALS.noLupa → ACH_GOALS.noHint — единое слово
-     «подсказка» вместо «лупы».
-   • Новые поля сейва (уровни наград ach.tiers, слоты украшений,
-     счётчики взятий без размена / задач с первой попытки /
-     спокойных задач) описаны в save.js: здесь им констант не
-     требуется, дублировать нечем.
-   • Каталог DECO и список ANCHORS — прежние, их меняет Э2.
-     Семьи и пороги достижений — прежние, их меняет Э3.
-   ============================================================ */
+   Изменения 0.4.0 (Э2):
+   • Каталог DECO переписан параметрически: 87 предметов,
+     у каждого class/slot/family/variant/color/rarity.
+     Рисование выбирает геометрию по family (variant — её номер
+     внутри слота), цвет — по color из DECO_COLORS.
+   • Якорные слоты ANCHORS: по одному предмету на слот.
+     Плащ и крылья разведены специально — ребёнок захочет оба.
+   • Свободные слоты FREE_SLOTS: наслоение, несколько позиций.
+   • DECO_LAYERS — обязательный порядок отрисовки.
+   • Предмет «Свечение» (glow) удалён по согласованию.
+   • Сейв, шахматы, генератор, режимы не менялись.
+     Семьи и пороги достижений — Э3.
+============================================================ */
 (function () {
 "use strict";
 window.U = window.U || {};
@@ -44,17 +44,10 @@ var CFG = {
   PROMOTE_TO: "Q",                // превращение всегда в ферзя
   // Индекс ряда: 0 = 8-я горизонталь (верх доски), 7 = 1-я (низ).
   // Свои стоят внизу и идут вверх, огры — вверху и идут вниз.
-  // Ряды старта/промо chess.js выводит из PAWN_DIR, PAWN_HOME —
-  // справочные данные для генератора и подсказок.
   PAWN_HOME: { u: 6, o: 1 },      // свои: 2-я горизонталь, огры: 7-я
   PAWN_DIR: { u: -1, o: 1 },      // направление движения пешки
   /* ---------- Ритуал хода и подсказка (§4) ---------- */
   HEARTS_PER_TASK: 3,
-  // Ход выполняется сразу по клику на клетку: подтверждения нет.
-  // Подсказка в начале каждой задачи заблокирована и открывается
-  // после первого зевка в задаче. Принудительной проверки перед
-  // ходом нет: поле FORCED_LUPA_LEVELS убрано по согласованию.
-  // Надпись кнопки «Котик» → «Подсказка» — Э5, тексты — Э10.
   HINT_AFTER_ERRORS: 2,           // текстовая подсказка после 2 ошибок
   HINT_ALWAYS_FREE: true,         // подсказка не тратит сердечки никогда
   /* ---------- Тропа и миссия (§7) ---------- */
@@ -67,12 +60,8 @@ var CFG = {
   /* ---------- Режимы (§5) ---------- */
   MODE_IDS: ["develop", "hunt", "shield"],
   LEVELS_PER_MODE: 8,
-  // «Щит» открывается после 1 миссии в каждом из первых двух
   MODE_UNLOCK: { shield: { develop: 1, hunt: 1 } },
-  /* ---------- Ручки сложности (§6), данные для gen/modes ----------
-     pieces — фигур на доске помимо двух королей;
-     traps  — число ловушек; guard — требовать защиту клетки;
-     sneaky — хитрые линии (конь/пешка) вместо очевидных ладья/слон.
+  /* ---------- Ручки сложности (§6) ----------
      Генератор эти поля не использует: они остаются метаданными
      ramp в задаче (вестигиаль, судьба — Э11). */
   DIFF_RAMP: [
@@ -85,57 +74,200 @@ var CFG = {
     { pieces: 16, traps: 3, guard: true,  sneaky: true  },
     { pieces: 18, traps: 3, guard: true,  sneaky: true  }
   ],
-  /* ---------- Генератор (§6) ----------
-     Позиции рождаются из партий движка; бюджеты считаются
-     в ходах и живут в gen.js. GEN_MAX_ATTEMPTS и GEN_BANK_FALLBACK
-     генератором не читаются (оставлены до чистки Э11).
-     GEN_MAX_CANDIDATES читается ogreMove. */
+  /* ---------- Генератор (§6) ---------- */
   GEN_MAX_ATTEMPTS: 300,          // не используется с 0.3.0
   GEN_MAX_CANDIDATES: 40,         // симуляций ходов на позицию
-  GEN_BANK_FALLBACK: true,        // не используется с 0.3.0: банк всегда запас
+  GEN_BANK_FALLBACK: true,        // не используется с 0.3.0
   /* ---------- Огр — педагогический движок (§6) ---------- */
-  OGRE_DELAY_MIN_MS: 500,         // пауза «огр думает»: читаемость
+  OGRE_DELAY_MIN_MS: 500,
   OGRE_DELAY_MAX_MS: 1000,
-  OGRE_THREAT_CHANCE: 0.25,       // режим 1: изредка будущая угроза
-  /* ---------- Производительность и эффекты (§13) ----------
-     Потолки подняты по согласованию: упор на качество графики
-     и анимаций, запуск через GitHub Pages. */
-  DPR_CAP: 2,                     // pixel ratio для canvas-частиц
-  PARTICLES_MAX: 300,             // жёсткий потолок частиц
-  CONFETTI_COUNT: 120,            // частиц в праздничном залпе
-  FX_MIN_FRAME_MS: 16,            // частицы каждый кадр
-  ALLOW_SVG_FILTERS: false,       // без размытий/теней-фильтров
-  /* ---------- Длительности анимаций (мс, для JS-эффектов) ---------- */
+  OGRE_THREAT_CHANCE: 0.25,
+  /* ---------- Производительность и эффекты (§13) ---------- */
+  DPR_CAP: 2,
+  PARTICLES_MAX: 300,
+  CONFETTI_COUNT: 120,
+  FX_MIN_FRAME_MS: 16,
+  ALLOW_SVG_FILTERS: false,
+  /* ---------- Длительности анимаций (мс) ---------- */
   MOVE_MS: 180,                   // оживает в Э6: ход копией
   CAPTURE_MS: 220,                // оживает в Э6: взятие
   GHOST_PULSE_MS: 1200,           // мёртв с 0.2.1: удаление в Э11
   HEART_BREAK_MS: 500,
   CHEST_OPEN_MS: 900,
   /* ---------- Звук (§14) ---------- */
-  SOUND_DEFAULT_ON: true,         // старт после первого жеста
+  SOUND_DEFAULT_ON: true,
   MASTER_VOLUME: 0.6,
-  /* ---------- Гардероб (§7) ----------
-     ВНИМАНИЕ: список ниже — прежний (0.3.0). Новый набор якорей
-     (head, eyes, cloak, wings, horn, mane) и свободные слоты
-     вводит Э2 вместе с каталогом; сейчас ANCHORS никто не читает,
-     гардероб пользуется своей таблицей слотов. */
-  ANCHORS: ["head", "back", "horn", "tail"],
-  DECO: [
-    { id: "crown",      anchor: "head", special: true  },
-    { id: "bow",        anchor: "tail", special: false },
-    { id: "cloak",      anchor: "back", special: false },
-    { id: "wings",      anchor: "back", special: true  },
-    { id: "glasses",    anchor: "head", special: false },
-    { id: "hat",        anchor: "head", special: false },
-    { id: "hornColor",  anchor: "horn", special: false },
-    { id: "mane",       anchor: "head", special: false },
-    { id: "tailRibbon", anchor: "tail", special: false },
-    { id: "glow",       anchor: "back", special: true  }
+
+  /* ============================================================
+     ГАРДЕРОБ (§7). Гибрид: якорные слоты и свободные слоты.
+     ============================================================ */
+
+  /* Якорные: один предмет на слот, предмет того же слота
+     заменяет предыдущий. Плащ и крылья — разные якоря. */
+  ANCHORS: ["head", "eyes", "cloak", "wings", "horn", "mane"],
+
+  /* Свободные: наслоение, у каждого слота несколько позиций.
+     necklace — короткое и длинное; bracelet — по лапам;
+     earring — левое и правое ухо (можно разные);
+     tail — три позиции по длине хвоста. */
+  FREE_SLOTS: { necklace: 2, bracelet: 3, earring: 2, tail: 3 },
+
+  /* Обязательный порядок отрисовки. Без него наслоение даёт кашу.
+     Тело — сам маскот; рог красится вместе с телом, до гривы. */
+  DECO_LAYERS: [
+    "wings", "cloak", "body", "horn", "mane",
+    "head", "eyes", "earring", "necklace", "bracelet", "tail"
   ],
-  /* ---------- Достижения (§7): пороги прогресса ----------
-     Прежние семьи и пороги. Три уровня на семью и 12 семей
-     вводит Э3; ключ noHint переименован уже сейчас, чтобы
-     сейв, награды и выдачи говорили «подсказка», а не «лупа». */
+
+  DECO_RARITY: ["common", "rare", "special"],
+  DECO_RARITY_NAMES: { common: "обычное", rare: "редкое", special: "особое" },
+
+  /* Вехи спасений: на них сундук даёт редкое или особое. */
+  DECO_MILESTONES: [5, 15, 30],
+
+  /* Палитра предметов: base — основной, dark — тень/обводка,
+     light — блик. Обводка силуэта общая, INK живёт в wardrobe. */
+  DECO_COLORS: {
+    gold:  { base: "#FFD166", dark: "#EFA93B", light: "#FFE9A8" },
+    rose:  { base: "#FF8FAB", dark: "#F06292", light: "#FFD3E0" },
+    turq:  { base: "#4ECDC4", dark: "#2FA9A0", light: "#B8F2EC" },
+    lav:   { base: "#A78BFA", dark: "#7C5FD3", light: "#E9DDFB" },
+    pearl: { base: "#FFFFFF", dark: "#D9D2EC", light: "#FFFFFF" }
+  },
+  DECO_COLOR_NAMES: {
+    gold: "золото", rose: "роза", turq: "бирюза",
+    lav: "сирень", pearl: "жемчуг"
+  },
+
+  /* Названия семейств: имя предмета = семейство + цвет.
+     Порядок ключей внутри слота задаёт номер формы (variant). */
+  DECO_FAMILY_NAMES: {
+    head:     { crown: "Корона", hat: "Шляпа", cap: "Колпак", panama: "Панама" },
+    eyes:     { round: "Круглые очки", square: "Квадратные очки", star: "Очки-звёзды", heart: "Очки-сердечки" },
+    cloak:    { short: "Короткий плащ", long: "Длинный плащ", hood: "Плащ с капюшоном" },
+    wings:    { feather: "Перьевые крылья", butterfly: "Крылья бабочки", fairy: "Крылья феи" },
+    horn:     { spiral: "Витой рог", stripe: "Полосатый рог", gem: "Рог с самоцветами" },
+    mane:     { curls: "Кудрявая грива", wave: "Волнистая грива", crest: "Грива-гребень" },
+    necklace: { beads: "Бусы", pendant: "Подвеска", chain: "Цепочка" },
+    bracelet: { band: "Браслет-лента", beads: "Браслет из бусин", bell: "Браслет с бубенцом" },
+    earring:  { drop: "Серьга-капелька", star: "Серьга-звезда", ring: "Серьга-кольцо" },
+    tail:     { bow: "Бант на хвост", ribbon: "Лента на хвост", bell: "Бубенец на хвост" }
+  },
+
+  /* ---------- Каталог: 87 предметов ----------
+     63 обычных (по одному за спасение), 18 редких, 6 особых
+     (вехи и золотые уровни достижений). Дубли исключены выдачей. */
+  DECO: [
+    /* Головные: 4 формы × 3 цвета = 12 */
+    { id: "head-crown-gold",      class: "anchor", slot: "head", family: "crown",     variant: 0, color: "gold",  rarity: "special" },
+    { id: "head-crown-rose",      class: "anchor", slot: "head", family: "crown",     variant: 0, color: "rose",  rarity: "rare" },
+    { id: "head-crown-turq",      class: "anchor", slot: "head", family: "crown",     variant: 0, color: "turq",  rarity: "rare" },
+    { id: "head-hat-gold",        class: "anchor", slot: "head", family: "hat",       variant: 1, color: "gold",  rarity: "common" },
+    { id: "head-hat-rose",        class: "anchor", slot: "head", family: "hat",       variant: 1, color: "rose",  rarity: "common" },
+    { id: "head-hat-turq",        class: "anchor", slot: "head", family: "hat",       variant: 1, color: "turq",  rarity: "common" },
+    { id: "head-cap-gold",        class: "anchor", slot: "head", family: "cap",       variant: 2, color: "gold",  rarity: "common" },
+    { id: "head-cap-rose",        class: "anchor", slot: "head", family: "cap",       variant: 2, color: "rose",  rarity: "common" },
+    { id: "head-cap-turq",        class: "anchor", slot: "head", family: "cap",       variant: 2, color: "turq",  rarity: "common" },
+    { id: "head-panama-gold",     class: "anchor", slot: "head", family: "panama",    variant: 3, color: "gold",  rarity: "common" },
+    { id: "head-panama-rose",     class: "anchor", slot: "head", family: "panama",    variant: 3, color: "rose",  rarity: "common" },
+    { id: "head-panama-turq",     class: "anchor", slot: "head", family: "panama",    variant: 3, color: "turq",  rarity: "common" },
+
+    /* Очки: 4 оправы × 3 цвета = 12 */
+    { id: "eyes-round-lav",       class: "anchor", slot: "eyes", family: "round",     variant: 0, color: "lav",   rarity: "common" },
+    { id: "eyes-round-turq",      class: "anchor", slot: "eyes", family: "round",     variant: 0, color: "turq",  rarity: "common" },
+    { id: "eyes-round-gold",      class: "anchor", slot: "eyes", family: "round",     variant: 0, color: "gold",  rarity: "common" },
+    { id: "eyes-square-lav",      class: "anchor", slot: "eyes", family: "square",    variant: 1, color: "lav",   rarity: "common" },
+    { id: "eyes-square-turq",     class: "anchor", slot: "eyes", family: "square",    variant: 1, color: "turq",  rarity: "common" },
+    { id: "eyes-square-gold",     class: "anchor", slot: "eyes", family: "square",    variant: 1, color: "gold",  rarity: "common" },
+    { id: "eyes-star-lav",        class: "anchor", slot: "eyes", family: "star",      variant: 2, color: "lav",   rarity: "common" },
+    { id: "eyes-star-turq",       class: "anchor", slot: "eyes", family: "star",      variant: 2, color: "turq",  rarity: "common" },
+    { id: "eyes-star-gold",       class: "anchor", slot: "eyes", family: "star",      variant: 2, color: "gold",  rarity: "rare" },
+    { id: "eyes-heart-lav",       class: "anchor", slot: "eyes", family: "heart",     variant: 3, color: "lav",   rarity: "rare" },
+    { id: "eyes-heart-turq",      class: "anchor", slot: "eyes", family: "heart",     variant: 3, color: "turq",  rarity: "common" },
+    { id: "eyes-heart-gold",      class: "anchor", slot: "eyes", family: "heart",     variant: 3, color: "gold",  rarity: "common" },
+
+    /* Плащи: 3 формы × 3 цвета = 9 */
+    { id: "cloak-short-lav",      class: "anchor", slot: "cloak", family: "short",    variant: 0, color: "lav",   rarity: "common" },
+    { id: "cloak-short-turq",     class: "anchor", slot: "cloak", family: "short",    variant: 0, color: "turq",  rarity: "common" },
+    { id: "cloak-short-rose",     class: "anchor", slot: "cloak", family: "short",    variant: 0, color: "rose",  rarity: "common" },
+    { id: "cloak-long-lav",       class: "anchor", slot: "cloak", family: "long",     variant: 1, color: "lav",   rarity: "common" },
+    { id: "cloak-long-turq",      class: "anchor", slot: "cloak", family: "long",     variant: 1, color: "turq",  rarity: "common" },
+    { id: "cloak-long-rose",      class: "anchor", slot: "cloak", family: "long",     variant: 1, color: "rose",  rarity: "rare" },
+    { id: "cloak-hood-lav",       class: "anchor", slot: "cloak", family: "hood",     variant: 2, color: "lav",   rarity: "rare" },
+    { id: "cloak-hood-turq",      class: "anchor", slot: "cloak", family: "hood",     variant: 2, color: "turq",  rarity: "common" },
+    { id: "cloak-hood-rose",      class: "anchor", slot: "cloak", family: "hood",     variant: 2, color: "rose",  rarity: "special" },
+
+    /* Крылья: 3 формы × 2 цвета = 6 */
+    { id: "wings-feather-pearl",  class: "anchor", slot: "wings", family: "feather",   variant: 0, color: "pearl", rarity: "common" },
+    { id: "wings-feather-gold",   class: "anchor", slot: "wings", family: "feather",   variant: 0, color: "gold",  rarity: "rare" },
+    { id: "wings-butterfly-pearl",class: "anchor", slot: "wings", family: "butterfly", variant: 1, color: "pearl", rarity: "common" },
+    { id: "wings-butterfly-gold", class: "anchor", slot: "wings", family: "butterfly", variant: 1, color: "gold",  rarity: "rare" },
+    { id: "wings-fairy-pearl",    class: "anchor", slot: "wings", family: "fairy",     variant: 2, color: "pearl", rarity: "rare" },
+    { id: "wings-fairy-gold",     class: "anchor", slot: "wings", family: "fairy",     variant: 2, color: "gold",  rarity: "special" },
+
+    /* Рог: 3 узора × 2 цвета = 6 */
+    { id: "horn-spiral-gold",     class: "anchor", slot: "horn", family: "spiral",    variant: 0, color: "gold",  rarity: "common" },
+    { id: "horn-spiral-turq",     class: "anchor", slot: "horn", family: "spiral",    variant: 0, color: "turq",  rarity: "common" },
+    { id: "horn-stripe-gold",     class: "anchor", slot: "horn", family: "stripe",    variant: 1, color: "gold",  rarity: "common" },
+    { id: "horn-stripe-turq",     class: "anchor", slot: "horn", family: "stripe",    variant: 1, color: "turq",  rarity: "common" },
+    { id: "horn-gem-gold",        class: "anchor", slot: "horn", family: "gem",       variant: 2, color: "gold",  rarity: "special" },
+    { id: "horn-gem-turq",        class: "anchor", slot: "horn", family: "gem",       variant: 2, color: "turq",  rarity: "rare" },
+
+    /* Грива: 3 стиля × 2 цвета = 6 */
+    { id: "mane-curls-rose",      class: "anchor", slot: "mane", family: "curls",     variant: 0, color: "rose",  rarity: "common" },
+    { id: "mane-curls-lav",       class: "anchor", slot: "mane", family: "curls",     variant: 0, color: "lav",   rarity: "common" },
+    { id: "mane-wave-rose",       class: "anchor", slot: "mane", family: "wave",      variant: 1, color: "rose",  rarity: "common" },
+    { id: "mane-wave-lav",        class: "anchor", slot: "mane", family: "wave",      variant: 1, color: "lav",   rarity: "rare" },
+    { id: "mane-crest-rose",      class: "anchor", slot: "mane", family: "crest",     variant: 2, color: "rose",  rarity: "rare" },
+    { id: "mane-crest-lav",       class: "anchor", slot: "mane", family: "crest",     variant: 2, color: "lav",   rarity: "common" },
+
+    /* Бусы: 3 формы × 3 цвета = 9, два слота (короткое/длинное) */
+    { id: "necklace-beads-gold",  class: "free", slot: "necklace", family: "beads",   variant: 0, color: "gold",  rarity: "common" },
+    { id: "necklace-beads-turq",  class: "free", slot: "necklace", family: "beads",   variant: 0, color: "turq",  rarity: "common" },
+    { id: "necklace-beads-rose",  class: "free", slot: "necklace", family: "beads",   variant: 0, color: "rose",  rarity: "common" },
+    { id: "necklace-pendant-gold",class: "free", slot: "necklace", family: "pendant", variant: 1, color: "gold",  rarity: "special" },
+    { id: "necklace-pendant-turq",class: "free", slot: "necklace", family: "pendant", variant: 1, color: "turq",  rarity: "common" },
+    { id: "necklace-pendant-rose",class: "free", slot: "necklace", family: "pendant", variant: 1, color: "rose",  rarity: "common" },
+    { id: "necklace-chain-gold",  class: "free", slot: "necklace", family: "chain",   variant: 2, color: "gold",  rarity: "rare" },
+    { id: "necklace-chain-turq",  class: "free", slot: "necklace", family: "chain",   variant: 2, color: "turq",  rarity: "common" },
+    { id: "necklace-chain-rose",  class: "free", slot: "necklace", family: "chain",   variant: 2, color: "rose",  rarity: "common" },
+
+    /* Браслеты: 3 формы × 3 цвета = 9, три слота по лапам */
+    { id: "bracelet-band-gold",   class: "free", slot: "bracelet", family: "band",    variant: 0, color: "gold",  rarity: "common" },
+    { id: "bracelet-band-turq",   class: "free", slot: "bracelet", family: "band",    variant: 0, color: "turq",  rarity: "common" },
+    { id: "bracelet-band-rose",   class: "free", slot: "bracelet", family: "band",    variant: 0, color: "rose",  rarity: "common" },
+    { id: "bracelet-beads-gold",  class: "free", slot: "bracelet", family: "beads",   variant: 1, color: "gold",  rarity: "rare" },
+    { id: "bracelet-beads-turq",  class: "free", slot: "bracelet", family: "beads",   variant: 1, color: "turq",  rarity: "common" },
+    { id: "bracelet-beads-rose",  class: "free", slot: "bracelet", family: "beads",   variant: 1, color: "rose",  rarity: "common" },
+    { id: "bracelet-bell-gold",   class: "free", slot: "bracelet", family: "bell",    variant: 2, color: "gold",  rarity: "rare" },
+    { id: "bracelet-bell-turq",   class: "free", slot: "bracelet", family: "bell",    variant: 2, color: "turq",  rarity: "common" },
+    { id: "bracelet-bell-rose",   class: "free", slot: "bracelet", family: "bell",    variant: 2, color: "rose",  rarity: "common" },
+
+    /* Серьги: 3 формы × 3 цвета = 9, два слота (левое/правое ухо) */
+    { id: "earring-drop-gold",    class: "free", slot: "earring", family: "drop",     variant: 0, color: "gold",  rarity: "common" },
+    { id: "earring-drop-turq",    class: "free", slot: "earring", family: "drop",     variant: 0, color: "turq",  rarity: "common" },
+    { id: "earring-drop-rose",    class: "free", slot: "earring", family: "drop",     variant: 0, color: "rose",  rarity: "common" },
+    { id: "earring-star-gold",    class: "free", slot: "earring", family: "star",     variant: 1, color: "gold",  rarity: "rare" },
+    { id: "earring-star-turq",    class: "free", slot: "earring", family: "star",     variant: 1, color: "turq",  rarity: "common" },
+    { id: "earring-star-rose",    class: "free", slot: "earring", family: "star",     variant: 1, color: "rose",  rarity: "common" },
+    { id: "earring-ring-gold",    class: "free", slot: "earring", family: "ring",     variant: 2, color: "gold",  rarity: "rare" },
+    { id: "earring-ring-turq",    class: "free", slot: "earring", family: "ring",     variant: 2, color: "turq",  rarity: "common" },
+    { id: "earring-ring-rose",    class: "free", slot: "earring", family: "ring",     variant: 2, color: "rose",  rarity: "common" },
+
+    /* Хвост: 3 формы × 3 цвета = 9, три позиции по длине */
+    { id: "tail-bow-gold",        class: "free", slot: "tail", family: "bow",         variant: 0, color: "gold",  rarity: "common" },
+    { id: "tail-bow-turq",        class: "free", slot: "tail", family: "bow",         variant: 0, color: "turq",  rarity: "common" },
+    { id: "tail-bow-rose",        class: "free", slot: "tail", family: "bow",         variant: 0, color: "rose",  rarity: "common" },
+    { id: "tail-ribbon-gold",     class: "free", slot: "tail", family: "ribbon",      variant: 1, color: "gold",  rarity: "rare" },
+    { id: "tail-ribbon-turq",     class: "free", slot: "tail", family: "ribbon",      variant: 1, color: "turq",  rarity: "common" },
+    { id: "tail-ribbon-rose",     class: "free", slot: "tail", family: "ribbon",      variant: 1, color: "rose",  rarity: "common" },
+    { id: "tail-bell-gold",       class: "free", slot: "tail", family: "bell",        variant: 2, color: "gold",  rarity: "special" },
+    { id: "tail-bell-turq",       class: "free", slot: "tail", family: "bell",        variant: 2, color: "turq",  rarity: "common" },
+    { id: "tail-bell-rose",       class: "free", slot: "tail", family: "bell",        variant: 2, color: "rose",  rarity: "common" }
+  ],
+
+  /* ---------- Достижения (§7) ----------
+     Прежние семьи и пороги: три уровня и 12 семей — Э3. */
   ACH_GOALS: {
     firstRescue: 1,               // Первое спасение
     cleanPaws: 10,                // 10 ходов без зевков подряд
