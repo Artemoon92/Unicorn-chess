@@ -10,6 +10,14 @@
      подпись словом и точки на бейдже (рисунок в achievements.js).
    • Золото тихо поблёскивает тенью карточки — без фильтров
      размытия и без конфликта с анимацией transform бейджа.
+
+   Блок A (вторая правка):
+   • Панель огра и его реакции: хохот, злость, усмешка — короткие
+     CSS-анимации по data-mood. В покое огр НЕПОДВИЖЕН: ни одной
+     бесконечной анимации на нём нет.
+   • Подмигивание кота: лёгкий наклон головы на время команды.
+   • Компактный значок огра для узкого окна: та же голова без
+     тельца, маленькая панель над доской.
    ============================================================ */
 
 /* ---------- Герой: настроения и жизнь ---------- */
@@ -26,6 +34,7 @@
 .wrd-hero[data-mood="joy"] .wrd-svg{animation:wrd-hop var(--dur-hop) var(--ease) infinite}
 .wrd-hero[data-mood="walk"] .wrd-svg{animation:wrd-step var(--dur-step) var(--ease) infinite}
 .wrd-hero[data-mood="sad"] .wrd-svg{transform:rotate(-3deg) translateY(4px)}
+.wrd-hero[data-mood="wink"] .wrd-svg{animation:wrd-wink .8s var(--ease)}
 
 @keyframes wrd-bob{50%{transform:translateY(-5px)}}
 @keyframes wrd-hop{35%{transform:translateY(-14px) scale(1.03)}70%{transform:translateY(0)}}
@@ -33,11 +42,77 @@
   25%{transform:translate(-7px,-6px) rotate(-3deg)}
   75%{transform:translate(7px,-6px) rotate(3deg)}
 }
+@keyframes wrd-wink{
+  30%{transform:rotate(3deg) translateY(-2px)}
+  60%{transform:rotate(-2deg)}
+}
 
 .wrd-glow{animation:wrd-glow 2.6s var(--ease) infinite;transform-box:fill-box;transform-origin:center}
 @keyframes wrd-glow{50%{opacity:.62;transform:scale(1.04)}}
 .wrd-wings{animation:wrd-flap 3.4s var(--ease) infinite;transform-box:fill-box;transform-origin:center}
 @keyframes wrd-flap{50%{transform:scaleY(.9)}}
+
+/* ---------- Огр: панель и реакции ----------
+   Покой — полная неподвижность. Реакции короткие, проигрываются
+   один раз на команду настроения и заканчиваются сами.
+   Инлайн-transform на эти узлы не назначаем: движением владеет CSS. */
+.game-ogre{
+  position:relative;
+  overflow:hidden;
+  display:flex;
+  align-items:flex-end;
+  justify-content:center;
+  padding:10px;
+  background:linear-gradient(180deg,var(--sky-top),var(--sky-bottom));
+  border:var(--stroke) solid var(--lav-soft);
+  border-radius:var(--r-panel);
+  box-shadow:var(--shadow-panel);
+}
+.game-ogre::before{
+  content:"";
+  position:absolute;left:-10%;right:-10%;bottom:-34%;
+  height:70%;
+  background:var(--hill-front);
+  border-radius:50% 50% 0 0;
+}
+.chr-ogre{position:relative;z-index:1;width:100%}
+.ogre-svg{display:block;width:100%;height:auto}
+.ogre-head{transform-origin:50% 88%}
+.ogre-body{transform-origin:50% 100%}
+
+.chr-ogre[data-mood="laugh"] .ogre-head{animation:ogre-laugh .9s var(--ease)}
+.chr-ogre[data-mood="laugh"] .ogre-body{animation:ogre-belly .9s var(--ease)}
+.chr-ogre[data-mood="angry"] .ogre-head{animation:ogre-angry .7s var(--ease)}
+.chr-ogre[data-mood="smirk"] .ogre-head{animation:ogre-smirk .6s var(--ease)}
+
+@keyframes ogre-laugh{
+  20%{transform:rotate(-7deg) translateY(-3px)}
+  40%{transform:rotate(-4deg) translateY(-1px)}
+  60%{transform:rotate(-8deg) translateY(-3px)}
+  80%{transform:rotate(-3deg)}
+}
+@keyframes ogre-belly{
+  25%{transform:scaleY(.97)}
+  50%{transform:scaleY(1.02)}
+  75%{transform:scaleY(.98)}
+}
+@keyframes ogre-angry{
+  25%{transform:translateY(4px) rotate(3deg) scale(1.03)}
+  55%{transform:translateY(2px) rotate(-2deg)}
+}
+@keyframes ogre-smirk{
+  30%{transform:rotate(4deg) translateY(-2px)}
+  65%{transform:rotate(2deg)}
+}
+
+/* Компактный значок: та же голова без тельца, маленькая панель. */
+.game-ogre.compact{
+  width:84px;
+  padding:6px;
+  align-items:center;
+}
+.game-ogre.compact::before{display:none}
+.chr-ogre.compact{width:72px}
 
 /* ---------- Вход экранов ---------- */
 .scr-screen>*{animation:scr-in .24s var(--ease)}
@@ -240,5 +315,7 @@
   .ach-card.tier-gold{animation:none}
   .wrd-hero[data-mood] .wrd-svg{animation:none}
   .wrd-wings,.wrd-glow{animation:none}
+  .chr-ogre[data-mood] .ogre-head,
+  .chr-ogre[data-mood] .ogre-body{animation:none}
   .scr-screen>*{animation:none}
 }
