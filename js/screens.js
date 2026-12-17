@@ -17,14 +17,20 @@
 
    Блок A (третья правка):
    • Настроение кота — один голос: экран передаёт героя игре
-     (U.game.setHeroApi), а команды настроения идут через
-     U.game.mood. Своего таймера возврата у экрана больше нет.
+     (U.game.setHeroApi), команды идут через U.game.mood.
 
    Блок A, доделка (четвёртая правка):
-   • Подмигивание по таймеру: один setInterval, раз в 7 секунд,
-     только пока показан игровой экран и фаза idle. Просит у игры
-     настроение «wink» с возвратом в покой. Снимается при уходе
-     с игрового экрана; во время хода/реакции/сундука не влезает.
+   • Подмигивание по таймеру: один setInterval раз в 7 секунд,
+     только пока показан игровой экран и фаза idle; снимается
+     при уходе с игрового экрана.
+
+   Перекомпоновка (пятая правка):
+   • Шапка в два ряда: первый — навигация и звук справа,
+     название убрано; второй — плашка контекста слева, строка
+     состояния по центру, звёзды справа.
+   • Плашка и состояние живут в шапке только на игровом экране:
+     игра отдаёт их узлы через placeGameHud, экран прячет их
+     места на остальных экранах.
    ============================================================ */
 (function () {
 "use strict";
@@ -38,6 +44,7 @@ var gameHost = null, gameMounted = false, gameT0 = 0;
 var gameHeroApi = null;
 var winkTimer = 0;
 var toastBox = null;
+var ctxSlot = null, statusSlot = null;
 
 /* ---------- Декоративная сцена ---------- */
 function sceneSvg() {
@@ -175,10 +182,21 @@ function updateHud() {
     navBtns[id].classList.toggle("active", id === currentId);
   });
 }
+/* Игра отдаёт сюда плашку контекста и строку состояния:
+   они живут во втором ряду шапки, слева и по центру. */
+function placeGameHud(ctx, status) {
+  if (ctxSlot && ctx) ctxSlot.appendChild(ctx);
+  if (statusSlot && status) statusSlot.appendChild(status);
+}
+function syncBarGame() {
+  var inGame = currentId === "game";
+  if (ctxSlot) ctxSlot.style.display = inGame ? "" : "none";
+  if (statusSlot) statusSlot.style.display = inGame ? "" : "none";
+}
 function buildShell() {
   app.textContent = "";
   var bar = E("div", { class: "scr-bar" });
-  bar.appendChild(E("div", { class: "scr-brand", text: "Единорого-коты" }));
+  var row1 = E("div", { class: "scr-bar-row" });
   var nav = E("div", { class: "scr-nav" });
   [["modes", "Карта"], ["wardrobe", "Гардероб"], ["achievements", "Награды"],
    ["castle", "Замок"], ["learn", "Обучение"], ["parents", "Родителям"]].forEach(function (n) {
@@ -187,11 +205,20 @@ function buildShell() {
     navBtns[n[0]] = b;
     nav.appendChild(b);
   });
-  bar.appendChild(nav);
-  hudStars = E("div", { class: "scr-stars", text: "★ 0" });
-  bar.appendChild(hudStars);
+  row1.appendChild(nav);
   var snd = E("button", { class: "btn scr-sound", type: "button", text: "Звук: вкл" });
-  bar.appendChild(snd);
+  row1.appendChild(snd);
+  bar.appendChild(row1);
+  var row2 = E("div", { class: "scr-bar-row scr-bar-row2" });
+  ctxSlot = E("div", { class: "scr-bar-ctx" });
+  statusSlot = E("div", { class: "scr-bar-status" });
+  var starsSlot = E("div", { class: "scr-bar-stars" });
+  hudStars = E("div", { class: "scr-stars", text: "★ 0" });
+  starsSlot.appendChild(hudStars);
+  row2.appendChild(ctxSlot);
+  row2.appendChild(statusSlot);
+  row2.appendChild(starsSlot);
+  bar.appendChild(row2);
   screenEl = E("div", { class: "scr-screen" });
   toastBox = E("div", { class: "scr-toasts" });
   app.appendChild(bar);
@@ -397,6 +424,7 @@ function show(id) {
     screenEl.appendChild(made.el);
     currentApi = made;
   }
+  syncBarGame();
   updateHud();
   window.scrollTo(0, 0);
 }
@@ -426,6 +454,7 @@ U.screens = {
   init: init,
   show: show,
   toast: toast,
+  placeGameHud: placeGameHud,
   current: function () { return currentId; }
 };
 })();
