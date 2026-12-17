@@ -13,11 +13,17 @@
 
    Блок A (вторая правка):
    • Панель огра и его реакции: хохот, злость, усмешка — короткие
-     CSS-анимации по data-mood. В покое огр НЕПОДВИЖЕН: ни одной
-     бесконечной анимации на нём нет.
+     CSS-анимации по data-mood. В покое огр НЕПОДВИЖЕН.
    • Подмигивание кота: лёгкий наклон головы на время команды.
-   • Компактный значок огра для узкого окна: та же голова без
-     тельца, маленькая панель над доской.
+   • Компактный значок огра для узкого окна.
+
+   Перекомпоновка (третья правка):
+   • Панели кота и огра одинаковые: одна рамка, один фон, один
+     размер 168×190, одна «земля» внизу; модели одной высоты
+     150 px. Огр не растягивается во всю колонку.
+   • Башенка-декор из панели кота убрана: рамки должны совпадать.
+   • Узкое окно: панели уменьшаются согласованно, значок огра
+     остаётся компактным.
    ============================================================ */
 
 /* ---------- Герой: настроения и жизнь ---------- */
@@ -52,13 +58,18 @@
 .wrd-wings{animation:wrd-flap 3.4s var(--ease) infinite;transform-box:fill-box;transform-origin:center}
 @keyframes wrd-flap{50%{transform:scaleY(.9)}}
 
-/* ---------- Огр: панель и реакции ----------
-   Покой — полная неподвижность. Реакции короткие, проигрываются
-   один раз на команду настроения и заканчиваются сами.
+/* ---------- Огр и кот: одинаковые панели ----------
+   Одна рамка, один фон, один размер, одна «земля». Модели
+   рисуются одной высотой, стоят на «земле» внизу панели.
+   Покой огра — полная неподвижность; реакции короткие,
+   проигрываются один раз на команду и заканчиваются сами.
    Инлайн-transform на эти узлы не назначаем: движением владеет CSS. */
-.game-ogre{
+.game-ogre,
+.game-hero{
   position:relative;
   overflow:hidden;
+  width:168px;
+  height:190px;
   display:flex;
   align-items:flex-end;
   justify-content:center;
@@ -68,15 +79,18 @@
   border-radius:var(--r-panel);
   box-shadow:var(--shadow-panel);
 }
-.game-ogre::before{
+.game-ogre::before,
+.game-hero::before{
   content:"";
   position:absolute;left:-10%;right:-10%;bottom:-34%;
   height:70%;
   background:var(--hill-front);
   border-radius:50% 50% 0 0;
 }
-.chr-ogre{position:relative;z-index:1;width:100%}
-.ogre-svg{display:block;width:100%;height:auto}
+.chr-ogre{position:relative;z-index:1;width:auto}
+.ogre-svg{display:block;width:auto;height:150px}
+.game-hero .wrd-hero{position:relative;z-index:1;width:auto;margin:0}
+.game-hero .wrd-svg{width:auto;height:150px}
 .ogre-head{transform-origin:50% 88%}
 .ogre-body{transform-origin:50% 100%}
 
@@ -108,11 +122,13 @@
 /* Компактный значок: та же голова без тельца, маленькая панель. */
 .game-ogre.compact{
   width:84px;
+  height:84px;
   padding:6px;
   align-items:center;
 }
 .game-ogre.compact::before{display:none}
-.chr-ogre.compact{width:72px}
+.chr-ogre.compact{width:auto}
+.chr-ogre.compact .ogre-svg{height:64px}
 
 /* ---------- Вход экранов ---------- */
 .scr-screen>*{animation:scr-in .24s var(--ease)}
@@ -135,41 +151,6 @@
   border-radius:var(--r-chip);
   padding:10px 12px;
   box-shadow:var(--shadow-panel);
-}
-.game-hero{
-  position:relative;
-  overflow:hidden;
-  width:140px;
-  height:152px;
-  display:flex;
-  align-items:flex-end;
-  justify-content:center;
-  background:linear-gradient(180deg,var(--sky-top),var(--sky-bottom));
-  border:var(--stroke) solid var(--lav-soft);
-  border-radius:var(--r-panel);
-  box-shadow:var(--shadow-panel);
-}
-.game-hero::before{
-  content:"";
-  position:absolute;left:-10%;right:-10%;bottom:-34%;
-  height:70%;
-  background:var(--hill-front);
-  border-radius:50% 50% 0 0;
-}
-.game-hero::after{
-  content:"";
-  position:absolute;left:10px;bottom:24px;
-  width:22px;height:34px;
-  background:var(--castle);
-  border:var(--stroke-hair) solid var(--ink);
-  border-radius:4px;
-  box-shadow:0 -12px 0 -4px var(--rose);
-}
-.game-hero .wrd-hero{
-  position:relative;
-  z-index:1;
-  width:88%;
-  margin:0 auto;
 }
 .game-controls .btn{flex:0 1 auto}
 
@@ -299,12 +280,14 @@
 /* ---------- Адаптив экранов ---------- */
 @media (max-width:900px){
   .scr-title-hero{width:160px}
-  .game-hero{width:120px;height:132px}
+  .game-hero{width:120px;height:136px}
+  .game-hero .wrd-svg{height:104px}
 }
 @media (max-width:560px){
   .scr-learnrow{padding:12px}
   .scr-title h1{font-size:24px}
-  .game-hero{width:104px;height:116px}
+  .game-hero{width:104px;height:118px}
+  .game-hero .wrd-svg{height:90px}
   .ach-head{align-items:flex-start;flex-direction:column;gap:8px}
   .ach-filter{padding:6px 12px}
 }
