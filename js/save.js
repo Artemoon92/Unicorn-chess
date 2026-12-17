@@ -1,9 +1,24 @@
 /* ============================================================
    save.js — хранение прогресса (§15). Третий <script>.
-   localStorage + фолбэк в память, схема и миграция, дефолты,
-   отложенная запись, сброс. Игровой логики нет: файлы игры
-   меняют состояние через U.save.update(fn).
+   localStorage + фолбэк в память, схема, дефолты, отложенная
+   запись, сброс. Игровой логики нет: файлы игры меняют
+   состояние через U.save.update(fn).
    Ссылка U.save.state стабильна: load/reset не заменяют объект.
+
+   Изменения 0.4.0 (Э1):
+   • Схема 2. Миграций НЕТ по согласованию: сейв чужой схемы
+     уходит на дефолты, переносится только настройка звука.
+   • Переименования: stats.lupa → stats.hint,
+     streaks.noLupa → streaks.noHint.
+   • ach.tiers — уровень награды по семье: 0..3 (бронза/серебро/золото).
+   • deco.anchors и deco.free — слоты украшений: якорные по одному
+     предмету, свободные с наслоением. Пустой слот — пустая строка,
+     не null: слияние сверяет типы, null со строкой не совпадёт.
+   • streaks.calmTasks — серия задач без ошибок («спокойные лапы»).
+   • stats.firstTry — задачи, решённые с первой попытки.
+   • stats.safeCaps — взятия без размена.
+   • deco.worn оставлен до Э2: его читает текущий гардероб.
+     Источник истины по ношению — слоты; worn уйдёт в Э2.
    ============================================================ */
 (function () {
   "use strict";
@@ -11,7 +26,6 @@
   window.U = window.U || {};
 
   var CFG = U.config;
-  var util = U.util;
   var KEY = CFG.SAVE_KEY;
   var SCHEMA = CFG.SAVE_SCHEMA;
   var WRITE_DELAY_MS = 250;         // склейка частых мутаций в одну запись
@@ -26,9 +40,38 @@
     return { level: 1, missions: 0, solved: 0, blunders: 0 };
   }
 
+  /* Прогресс и уровни заводим по семьям из config.ACH_GOALS:
+     в Э3 список семей вырастет до 12 — дефолты подхватят сами. */
+  function achDefaults() {
+    var progress = {}, tiers = {};
+    Object.keys(CFG.ACH_GOALS).forEach(function (k) {
+      progress[k] = 0;
+      tiers[k] = 0;
+    });
+    return { progress: progress, tiers: tiers, unlocked: [] };
+  }
+
+  /* Слоты украшений. Состав и порядок зафиксированы ТЗ 0.4.0:
+     якорные — по одному предмету; свободные — по позициям
+     (бусы: короткое/длинное; браслеты: по лапам; серьги: левое/правое
+     ухо; хвост: три позиции по длине). В Э2 сверить с config. */
+  function decoDefaults() {
+    return {
+      unlocked: [],                 // открытые предметы (id)
+      worn: [],                     // старый список ношения, до Э2
+      anchors: {
+        head: "", eyes: "", cloak: "", wings: "", horn: "", mane: ""
+      },
+      free: {
+        necklace: ["", ""],
+        bracelet: ["", "", ""],
+        earring: ["", ""],
+        tail: ["", "", ""]
+      }
+    };
+  }
+
   function defaults() {
-    var progress = {};
-    Object.keys(CFG.ACH_GOALS).forEach(function (k) { progress[k] = 0; });
     return {
       schema: SCHEMA,
       sound: CFG.SOUND_DEFAULT_ON,
@@ -41,13 +84,20 @@
         hunt: freshMode(),
         shield: freshMode()
       },
-      streaks: { clean: 0, noLupa: 0 },
-      ach: { progress: progress, unlocked: [] },
-      deco: { unlocked: [], worn: [] },
+      streaks: {
+        clean: 0,                   // ходов без зевков подряд
+        noHint: 0,                  // ходов без подсказки подряд
+        calmTasks: 0                // задач без ошибок подряд
+      },
+      ach: achDefaults(),
+      deco: decoDefaults(),
       princesses: [],               // [{v: вариант 0..2, t: timestamp}]
-      stats: {                      // уголок родителей
-        moves: 0, safe: 0, blunders: 0, lupa: 0,
-        captures: 0, timeSec: 0, sessions: 0
+      stats: {                      // уголок родителей и достижения
+        moves: 0, safe: 0, blunders: 0, hint: 0,
+        captures: 0,                // все взятия ребёнка
+        safeCaps: 0,                // взятия без размена
+        firstTry: 0,                // задач solved с первой попытки
+        timeSec: 0, sessions: 0
       }
     };
   }
@@ -65,7 +115,9 @@
     }
   }
 
-  /* ---------- Слияние: только известные ключи, типы и числа проверяем ---------- */
+  /* ---------- Слияние: только известные ключи, типы и числа проверяем ----------
+     Пустой слот — пустая строка: если положить null, строку из сейва
+     слияние не примет (типы не совпадут) и ношение потеряется. */
 
   function isPlain(v) {
     return v && typeof v === "object" && !Array.isArray(v);
@@ -84,15 +136,14 @@
     });
   }
 
-  /* ---------- Миграции ---------- */
+  /* ---------- Схема ----------
+     Миграций нет (0.4.0, по согласованию): несовпадение схемы —
+     дефолты. Звук — настройка, а не прогресс, его переносим. */
 
-  function migrate(raw) {
+  function sameSchema(raw) {
     if (!isPlain(raw)) return null;
     if (raw.schema === SCHEMA) return raw;
-    // Схема неизвестна/стара: бережно переносим только звук.
-    // Будущие версии: добавлять ветки сюда, не ломая старые сейвы.
-    return isPlain(raw) && typeof raw.sound === "boolean"
-      ? { sound: raw.sound } : null;
+    return typeof raw.sound === "boolean" ? { sound: raw.sound } : null;
   }
 
   /* ---------- Чтение / запись ---------- */
@@ -102,7 +153,7 @@
       try {
         var raw = window.localStorage.getItem(KEY);
         if (raw) {
-          var parsed = migrate(JSON.parse(raw));
+          var parsed = sameSchema(JSON.parse(raw));
           if (parsed) mergeKnown(state, parsed);
         }
       } catch (e) {
