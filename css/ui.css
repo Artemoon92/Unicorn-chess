@@ -3,19 +3,21 @@
    Поверхности, панель, сердечки, тропа, бары, сундук, тосты.
    Сундук и предмет рисует game.js в SVG; здесь их размеры и фон.
 
-   Блок A (первая правка):
-   • Плашка контекста «тропа · уровень N» — читаемая таблетка.
-   • Кнопка «Подсказка»: замок слева от подписи, пока закрыта;
-     открытая кнопка выглядит как обычная рабочая кнопка.
-   • Подпись «откроется после первой ошибки» — мелкая, мягким
-     цветом, под кнопкой.
+   Блок A (первая правка): плашка контекста, кнопка «Подсказка»
+   с замком и подписью под ней.
 
-   Перекомпоновка (вторая правка):
-   • Второй ряд шапки: плашка слева, состояние по центру
-     компактной плашкой, звёзды справа; звук прижат к правому
-     краю первого ряда.
-   • Кнопки левой колонки одной высоты; подпись подсказки
-     ограничена шириной колонки.
+   Перекомпоновка (вторая правка): второй ряд шапки (плашка,
+   состояние, звёзды), звук у правого края первого ряда,
+   кнопки левой колонки одной высоты.
+
+   Правки вида (третья правка, телефон):
+   • Шапка узкого окна: компактные плашка/состояние/звёзды в
+     одну строку; длинное состояние — многоточием; звук и
+     навигация уменьшены.
+   • Прокрутка навигации и сундука — полосой в палитре игры
+     (тонкая, дорожка lav-soft, ползунок lav, hover lav-deep;
+     сундук — золотом по тёмному).
+   • Сердечки, тропа и кнопки на узком окне компактнее.
    ============================================================ */
 
 /* ---------- Общая поверхность-карточка ---------- */
@@ -188,7 +190,13 @@
   background:rgba(58,46,85,.62);
   border-radius:var(--r-panel);
   overflow-y:auto;
+  scrollbar-width:thin;
+  scrollbar-color:var(--gold) rgba(58,46,85,.4);
 }
+.game-chest::-webkit-scrollbar{width:6px}
+.game-chest::-webkit-scrollbar-track{background:rgba(58,46,85,.4);border-radius:3px}
+.game-chest::-webkit-scrollbar-thumb{background:var(--gold);border-radius:3px}
+.game-chest::-webkit-scrollbar-thumb:hover{background:var(--gold-deep,#EFA93B)}
 .chest-art{
   display:block;
   width:148px;
@@ -238,3 +246,41 @@
 .scr-stat span{font-size:var(--fs-hint);color:var(--text-soft)}
 .scr-pname{font-weight:700}
 .scr-pnum{font-size:var(--fs-hint);color:var(--text-soft)}
+
+/* ---------- Узкое окно: компактная шапка и HUD ---------- */
+@media (max-width:900px){
+  .scr-navbtn{padding:6px 10px;font-size:13px;min-height:32px}
+  .scr-sound{padding:6px 10px;font-size:13px;min-height:32px}
+  .scr-nav{
+    scrollbar-width:thin;
+    scrollbar-color:var(--lav) var(--lav-soft);
+  }
+  .scr-nav::-webkit-scrollbar{height:4px}
+  .scr-nav::-webkit-scrollbar-track{background:var(--lav-soft);border-radius:2px}
+  .scr-nav::-webkit-scrollbar-thumb{background:var(--lav);border-radius:2px}
+  .scr-nav::-webkit-scrollbar-thumb:hover{background:var(--lav-deep)}
+  .scr-bar-ctx .game-ctx{
+    font-size:11px;
+    padding:4px 8px;
+    max-width:132px;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .scr-bar-status .game-status{
+    font-size:11px;
+    padding:4px 8px;
+    max-width:none;
+    width:100%;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    border-left-width:4px;
+  }
+  .scr-bar-stars .scr-stars{font-size:11px;padding:4px 8px}
+  .game-hearts,.game-trail{padding:6px 8px}
+  .heart{font-size:20px}
+  .trail-step{width:14px;height:14px}
+  .trail-tower{font-size:16px}
+  .game-side .btn{min-height:36px}
+  .game-hintnote{font-size:11px}
+}
