@@ -1,7 +1,7 @@
 /* ============================================================
    characters.js — единый дом рисунков персонажей. Блок A.
    Подключается сразу после util.js: wardrobe и игровой экран
-   берут отсюда и кота, и огра. Метка файла 0.4.4.
+   берут отсюда и кота, и огра. Метка файла 0.4.5.
 
    Кот: гладкие пухлые щёки без выступов, большие блестящие
    глаза, мягкие усики по два с каждой стороны, румянец, пухлое
@@ -11,12 +11,13 @@
    (60,58)/(140,58), (150,146)/(162,132)/(168,113).
    Подбородок на y=135: бусы на y=146/158 лежат на груди.
 
-   Четвёртая правка: голова, уши, рог, усики, румянец и лица
-   рисуются в слое head (поверх плаща), а не в слое тела.
-   Благодаря этому плащ и капюшон снова сидят ПОД головой,
-   как раньше: капюшон обрамляет лицо кромкой, а не лежит
-   поверх лица «задом наперёд». Тельце, лапы и хвост — в слое
-   тела, плащ поверх тельца.
+   Пятая правка (чинит голову): голова, уши, рог, усики, румянец
+   и лица рисуются в ОТДЕЛЬНОЙ группе headart, вставленной между
+   слоем плаща и слоем головных украшений. Раньше они жили в
+   слое head, который paint() очищает при каждой перерисовке
+   вместе с короной — голова исчезала. Группу headart paint
+   не трогает: плащ и капюшон по-прежнему под головой, короны
+   и шляпы по-прежнему поверх неё.
    Лица: покой, радость, грусть, подмигивание, шаг.
    Переключение лиц — здесь, одним голосом (через setMood).
 
@@ -58,9 +59,9 @@
   }
 
   /* ============================================================
-     КОТ. Слои создаются в порядке CFG.DECO_LAYERS. Тельце,
-     лапы и хвост — в слое тела; голова и лица — в слое head
-     (поверх плаща); украшения wardrobe рисует поверх своих слоёв.
+     КОТ. Слои украшений создаются в порядке CFG.DECO_LAYERS;
+     тельце — в слое body, голова и лица — в отдельной группе
+     headart между плащом и слоем головных уборов.
      ============================================================ */
   function mascotSvg() {
     var svg = S("svg", { class: "wrd-svg", viewBox: "0 0 200 210" });
@@ -68,10 +69,13 @@
     CFG.DECO_LAYERS.forEach(function (name) {
       layers[name] = add(svg, "g", { class: "wrd-layer wrd-l-" + name });
     });
+    /* Группа головы: стоит после плаща и до слоя head-украшений,
+       paint() её не очищает. */
+    var headArt = S("g", { class: "wrd-layer wrd-l-headart" });
+    svg.insertBefore(headArt, layers.head);
     var body = layers.body;
-    var headG = layers.head;
     function a2(tag, at) { return add(body, tag, at); }
-    function h2(tag, at) { return add(headG, tag, at); }
+    function h2(tag, at) { return add(headArt, tag, at); }
 
     a2("ellipse", { cx: 100, cy: 198, rx: 54, ry: 8, fill: INK, opacity: .12 });
     /* хвост: плюшевый, толстый, с полосками и круглым кончиком;
@@ -106,7 +110,7 @@
     h2("path", { d: "M96,99 Q100,96 104,99 Q100,105 96,99 Z", fill: ROSED });
 
     var faces = {};
-    faces.idle = add(headG, "g", { class: "wrd-face-idle" });
+    faces.idle = add(headArt, "g", { class: "wrd-face-idle" });
     [[81, 90], [119, 90]].forEach(function (e) {
       add(faces.idle, "circle", { cx: e[0], cy: e[1], r: 8.5, fill: INK });
       add(faces.idle, "circle", { cx: e[0] + 3, cy: e[1] - 3, r: 3, fill: "#fff" });
@@ -114,18 +118,18 @@
     });
     add(faces.idle, "path", { d: "M100,104 Q96,110 90,107 M100,104 Q104,110 110,107", stroke: INK, "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" });
 
-    faces.joy = add(headG, "g", { class: "wrd-face-joy", style: "display:none" });
+    faces.joy = add(headArt, "g", { class: "wrd-face-joy", style: "display:none" });
     add(faces.joy, "path", { d: "M73,90 Q81,82 89,90 M111,90 Q119,82 127,90", stroke: INK, "stroke-width": 3.5, fill: "none", "stroke-linecap": "round" });
     add(faces.joy, "path", { d: "M88,104 A12,11 0 0 0 112,104 Z", fill: ROSED, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
     add(faces.joy, "ellipse", { cx: 100, cy: 111, rx: 6, ry: 4, fill: ROSE });
 
-    faces.sad = add(headG, "g", { class: "wrd-face-sad", style: "display:none" });
+    faces.sad = add(headArt, "g", { class: "wrd-face-sad", style: "display:none" });
     add(faces.sad, "path", { d: "M73,92 Q81,97 89,92 M111,92 Q119,97 127,92", stroke: INK, "stroke-width": 3.5, fill: "none", "stroke-linecap": "round" });
     add(faces.sad, "path", { d: "M70,82 L86,77 M130,82 L114,77", stroke: INK, "stroke-width": 2.2, "stroke-linecap": "round", fill: "none", opacity: .8 });
     add(faces.sad, "path", { d: "M92,113 Q100,107 108,113", stroke: INK, "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" });
     add(faces.sad, "path", { d: "M74,98 Q69,106 74,110 Q79,106 74,98 Z", fill: "#9BE8F5", stroke: TURQ, "stroke-width": 2 });
 
-    faces.wink = add(headG, "g", { class: "wrd-face-wink", style: "display:none" });
+    faces.wink = add(headArt, "g", { class: "wrd-face-wink", style: "display:none" });
     add(faces.wink, "circle", { cx: 81, cy: 90, r: 8.5, fill: INK });
     add(faces.wink, "circle", { cx: 84, cy: 87, r: 3, fill: "#fff" });
     add(faces.wink, "path", { d: "M111,90 Q119,96 127,90", stroke: INK, "stroke-width": 3.5, fill: "none", "stroke-linecap": "round" });
