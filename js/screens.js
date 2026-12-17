@@ -6,11 +6,14 @@
    Ход делается сразу по клику на клетку: тексты обучения и
    родителей не упоминают подтверждение хода.
 
-   Изменения 0.4.2 (Э1):
-   • Таблица родителей читает stats.hint вместо stats.lupa,
+   Изменения 0.4.0:
+   • Э1 (первая правка): таблица родителей читает stats.hint,
      подпись «Подсказок».
+   • Э3 (вторая правка): тост о награде называет уровень
+     (Бронза/Серебро/Золото), кнопка «Награды» в шапке показывает
+     счётчик «получено/36» и обновляется вместе с HUD.
    • Методические тексты и обучение ещё говорят «Котик» —
-     их приводит к слову «Подсказка» Э10, здесь не менялись.
+     их приводит к слову «Подсказка» Э10.
 ============================================================ */
 (function () {
 "use strict";
@@ -137,6 +140,9 @@ function gameMood(m, back) {
 /* ---------- Панель ---------- */
 function updateHud() {
   if (hudStars) hudStars.textContent = "★ " + U.save.state.stars;
+  if (navBtns.achievements && U.achievements) {
+    navBtns.achievements.textContent = "Награды · " + U.achievements.earned() + "/" + U.achievements.total;
+  }
   Object.keys(navBtns).forEach(function (id) {
     navBtns[id].classList.toggle("active", id === currentId);
   });
@@ -381,7 +387,7 @@ function init(root) {
     }
   });
   U.achievements.setOnUnlock(function (a) {
-    toast("Награда: " + a.title);
+    toast("Награда: " + a.title + (a.tierName ? " — " + a.tierName + "!" : "!"));
     updateHud();
     if (gameHeroApi) gameHeroApi.refresh();
   });
