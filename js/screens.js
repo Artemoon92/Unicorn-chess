@@ -45,6 +45,17 @@
      в окне, два огра-стража у стен, главный огр у ворот держит
      шахматную доску и встречает кота-единорога. Без анимаций
      и без SVG-фильтров; полотно 960×220 прежнее.
+
+   Блок D (девятая правка):
+   • Карта троп: вместо ряда кружков — прогресс-бар (дорожка,
+     золотое заполнение по шагам, тихие деления, подпись).
+   • Меню «Замок»: большая карта пяти регионов строгого маршрута
+     (лето, море, горы, зима, лава), у каждого свой замок и цена
+     в звёздах; пунктирный маршрут соединяет замки.
+   • Автоспасение при входе на карту: пока звёзд хватает на
+     следующий замок по маршруту — цена списывается, замок
+     спасается (принцесса + особое украшение), праздник виден
+     сразу: фанфара, конфетти, тост и «подпрыгивание» замка.
    ============================================================ */
 (function () {
 "use strict";
@@ -179,6 +190,121 @@ function catGlyph(x, y, r) {
   g.appendChild(S("circle", { cx: -r * .35, cy: 0, r: 2.2, fill: INK }));
   g.appendChild(S("circle", { cx: r * .35, cy: 0, r: 2.2, fill: INK }));
   return g;
+}
+
+/* ---------- Карта замков (блок D) ----------
+   Пять регионов строгого маршрута слева направо. У каждого
+   региона своё небо, земля и замок в своём стиле; пунктирный
+   золотой маршрут соединяет замки. Состояния: спасён (принцесса
+   в окне, плашка «спасён»), следующий (золотой ореол и цена),
+   дальние (приглушены). justIds — только что спасённые при этом
+   входе: их замки «подпрыгивают» классом map-pop. */
+function castleMapSvg(justIds) {
+  var s = S("svg", { class: "scr-castlemap", viewBox: "0 0 960 420" });
+  function ga(parent, t, at) { parent.appendChild(S(t, at)); }
+  function txt(parent, x, y, str, size, fill, op) {
+    var t = S("text", { x: x, y: y, "text-anchor": "middle", "font-size": size, "font-weight": 700, fill: fill || INK, opacity: op == null ? 1 : op });
+    t.textContent = str;
+    parent.appendChild(t);
+  }
+  var W = 192, BASE = 300;
+  var styles = {
+    summer:   { wall: CREAM,     roof: ROSE },
+    sea:      { wall: "#FFFFFF", roof: TURQ },
+    mountain: { wall: "#F3E7FF", roof: LAV },
+    winter:   { wall: "#FFFFFF", roof: "#C6D0E0" },
+    lava:     { wall: "#5A4470", roof: "#F06292" }
+  };
+  /* регионы: небо, земля и мелкие детали */
+  CFG.CASTLE_REGIONS.forEach(function (rg, i) {
+    var x0 = i * W;
+    ga(s, "rect", { x: x0, y: 0, width: W, height: BASE, fill: rg.sky });
+    ga(s, "path", { d: "M" + x0 + "," + BASE + " Q" + (x0 + W / 2) + "," + (BASE - 40) + " " + (x0 + W) + "," + BASE + " L" + (x0 + W) + ",420 L" + x0 + ",420 Z", fill: rg.ground });
+    var cx = x0 + W / 2;
+    if (rg.id === "summer") {
+      ga(s, "circle", { cx: x0 + 30, cy: BASE + 30, r: 14, fill: rg.accent });
+      ga(s, "circle", { cx: x0 + W - 30, cy: BASE + 44, r: 18, fill: rg.accent });
+      ga(s, "circle", { cx: x0 + 52, cy: BASE + 60, r: 4, fill: ROSE });
+      ga(s, "circle", { cx: x0 + W - 56, cy: BASE + 70, r: 4, fill: GOLD });
+    } else if (rg.id === "sea") {
+      ga(s, "path", { d: "M" + (x0 + 16) + "," + (BASE + 40) + " q16,-10 32,0 q16,10 32,0 q16,-10 32,0 q16,10 32,0", fill: "none", stroke: rg.accent, "stroke-width": 4, "stroke-linecap": "round" });
+      ga(s, "path", { d: "M" + (x0 + 32) + "," + (BASE + 66) + " q16,-10 32,0 q16,10 32,0 q16,-10 32,0", fill: "none", stroke: rg.accent, "stroke-width": 4, "stroke-linecap": "round", opacity: .7 });
+    } else if (rg.id === "mountain") {
+      ga(s, "path", { d: "M" + (x0 + 10) + "," + BASE + " L" + (x0 + 60) + "," + (BASE - 90) + " L" + (x0 + 110) + "," + BASE + " Z", fill: rg.accent, opacity: .55 });
+      ga(s, "path", { d: "M" + (x0 + 48) + "," + (BASE - 68) + " L" + (x0 + 60) + "," + (BASE - 90) + " L" + (x0 + 72) + "," + (BASE - 68) + " Z", fill: "#FFFFFF" });
+      ga(s, "path", { d: "M" + (x0 + 90) + "," + BASE + " L" + (x0 + 140) + "," + (BASE - 70) + " L" + (x0 + 186) + "," + BASE + " Z", fill: rg.accent, opacity: .4 });
+    } else if (rg.id === "winter") {
+      [[30, 40], [70, 24], [120, 50], [160, 30], [96, 70]].forEach(function (p) {
+        ga(s, "circle", { cx: x0 + p[0], cy: p[1], r: 3, fill: "#FFFFFF", opacity: .9 });
+      });
+      ga(s, "circle", { cx: x0 + 40, cy: BASE + 50, r: 12, fill: "#FFFFFF" });
+      ga(s, "circle", { cx: x0 + W - 44, cy: BASE + 62, r: 16, fill: "#FFFFFF" });
+    } else {
+      ga(s, "path", { d: "M" + (x0 + 24) + "," + (BASE + 30) + " l20,14 l-12,16 l24,12", fill: "none", stroke: rg.accent, "stroke-width": 4, "stroke-linecap": "round" });
+      ga(s, "path", { d: "M" + (x0 + W - 40) + "," + (BASE + 40) + " l-18,16 l14,18", fill: "none", stroke: rg.accent, "stroke-width": 4, "stroke-linecap": "round" });
+      ga(s, "circle", { cx: x0 + 60, cy: BASE + 70, r: 4, fill: GOLD });
+      ga(s, "circle", { cx: x0 + W - 64, cy: BASE + 80, r: 3, fill: GOLD });
+    }
+    txt(s, cx, 26, rg.name, 13, INK, .75);
+  });
+  /* пунктирный маршрут по замкам */
+  ga(s, "path", {
+    d: "M96,318 C150,336 234,336 288,318 C342,300 426,300 480,318 C534,336 618,336 672,318 C726,300 810,300 864,318",
+    fill: "none", stroke: GOLD, "stroke-width": 5, "stroke-dasharray": "10 8", "stroke-linecap": "round", opacity: .9
+  });
+  /* замки, плашки цены и состояния */
+  var done = U.save.state.castlesDone;
+  CFG.CASTLES.forEach(function (c, i) {
+    var rg = CFG.CASTLE_REGIONS[i], st = styles[rg.id];
+    var cx = i * W + W / 2;
+    var rescued = i < done, next = i === done;
+    var g = S("g", { class: "map-castle" + (rescued ? " rescued" : "") + (justIds.indexOf(c.id) >= 0 ? " map-pop" : ""), opacity: rescued || next ? 1 : .55 });
+    s.appendChild(g);
+    if (next) ga(g, "circle", { cx: cx, cy: BASE - 60, r: 74, fill: "none", stroke: GOLD, "stroke-width": 3, "stroke-dasharray": "6 6", opacity: .85 });
+    /* боковые башенки */
+    ga(g, "rect", { x: cx - 52, y: BASE - 70, width: 18, height: 70, rx: 3, fill: st.wall, stroke: INK, "stroke-width": 2.5 });
+    ga(g, "path", { d: "M" + (cx - 56) + "," + (BASE - 70) + " L" + (cx - 43) + "," + (BASE - 92) + " L" + (cx - 30) + "," + (BASE - 70) + " Z", fill: st.roof, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
+    ga(g, "rect", { x: cx + 34, y: BASE - 70, width: 18, height: 70, rx: 3, fill: st.wall, stroke: INK, "stroke-width": 2.5 });
+    ga(g, "path", { d: "M" + (cx + 30) + "," + (BASE - 70) + " L" + (cx + 43) + "," + (BASE - 92) + " L" + (cx + 56) + "," + (BASE - 70) + " Z", fill: st.roof, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
+    /* главная башня */
+    ga(g, "rect", { x: cx - 34, y: BASE - 96, width: 68, height: 96, rx: 4, fill: st.wall, stroke: INK, "stroke-width": 3 });
+    ga(g, "path", { d: "M" + (cx - 44) + "," + (BASE - 96) + " L" + cx + "," + (BASE - 150) + " L" + (cx + 44) + "," + (BASE - 96) + " Z", fill: st.roof, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
+    ga(g, "path", { d: "M" + cx + "," + (BASE - 150) + " L" + cx + "," + (BASE - 172), stroke: INK, "stroke-width": 3, "stroke-linecap": "round" });
+    ga(g, "path", { d: "M" + cx + "," + (BASE - 172) + " L" + (cx + 20) + "," + (BASE - 165) + " L" + cx + "," + (BASE - 158) + " Z", fill: rescued ? TURQ : rg.accent, stroke: INK, "stroke-width": 2 });
+    /* окно: у спасённого — принцесса, иначе тёмное */
+    ga(g, "path", { d: "M" + (cx - 13) + "," + (BASE - 40) + " L" + (cx - 13) + "," + (BASE - 60) + " A13,13 0 0 1 " + (cx + 13) + "," + (BASE - 60) + " L" + (cx + 13) + "," + (BASE - 40) + " Z", fill: LAVD, stroke: INK, "stroke-width": 2.5 });
+    if (rescued) {
+      ga(g, "path", { d: "M" + (cx - 8) + "," + (BASE - 40) + " L" + cx + "," + (BASE - 52) + " L" + (cx + 8) + "," + (BASE - 40) + " Z", fill: ROSE, stroke: INK, "stroke-width": 1.5 });
+      ga(g, "circle", { cx: cx, cy: BASE - 56, r: 6, fill: "#FFE8D6", stroke: INK, "stroke-width": 1.5 });
+      ga(g, "path", { d: "M" + (cx - 4) + "," + (BASE - 62) + " L" + (cx - 2) + "," + (BASE - 66) + " L" + cx + "," + (BASE - 63) + " L" + (cx + 2) + "," + (BASE - 66) + " L" + (cx + 4) + "," + (BASE - 62) + " Z", fill: GOLD, stroke: INK, "stroke-width": 1 });
+    }
+    /* ворота */
+    ga(g, "path", { d: "M" + (cx - 11) + "," + BASE + " L" + (cx - 11) + "," + (BASE - 16) + " A11,11 0 0 1 " + (cx + 11) + "," + (BASE - 16) + " L" + (cx + 11) + "," + BASE + " Z", fill: LAVD, stroke: INK, "stroke-width": 2.5 });
+    /* плашка цены / спасён */
+    ga(g, "rect", { x: cx - 34, y: BASE + 12, width: 68, height: 24, rx: 12, fill: rescued ? "#3DC96F" : (next ? GOLD : "#FFFDF7"), stroke: INK, "stroke-width": 2 });
+    txt(g, cx, BASE + 29, rescued ? "спасён" : c.cost + "★", 12, INK);
+  });
+  return s;
+}
+
+/* Автоспасение при входе на карту: пока звёзд хватает на
+   следующий замок строгого маршрута — списываем цену, спасаем
+   (принцесса + особое украшение). Возвращает список спасённых
+   сейчас, чтобы праздник был виден, а не скрыт. */
+function rescueEligible() {
+  var done = [];
+  U.save.update(function (s) {
+    while (s.castlesDone < CFG.CASTLES.length) {
+      var c = CFG.CASTLES[s.castlesDone];
+      if (s.stars < c.cost) break;
+      s.stars -= c.cost;
+      s.castlesDone++;
+      s.princesses.push({ v: (s.castlesDone - 1) % 3, t: Date.now() });
+      done.push(c);
+    }
+  });
+  done.forEach(function (c) { c._item = U.rewards.grantCastle(); });
+  return done;
 }
 
 /* ---------- Тосты ---------- */
@@ -329,21 +455,36 @@ function scrModes() {
     grid.appendChild(card);
   });
   w.appendChild(grid);
+  /* Прогресс-бар тропы: дорожка, золотое заполнение по шагам,
+     тихие деления и подпись «до башни N шагов». */
   var left = CFG.TRAIL_LENGTH - st.trail;
   var trail = E("div", { class: "scr-trailbar" });
-  for (var i = 0; i < CFG.TRAIL_LENGTH; i++) {
-    trail.appendChild(E("span", { class: "trail-step" + (i < st.trail ? " done" : "") }));
+  var track = E("div", { class: "trail-track" });
+  var fill = E("div", { class: "trail-fill" });
+  fill.style.width = Math.round(st.trail / CFG.TRAIL_LENGTH * 100) + "%";
+  track.appendChild(fill);
+  for (var i = 1; i < CFG.TRAIL_LENGTH; i++) {
+    var tick = E("span", { class: "trail-tick" });
+    tick.style.left = (i / CFG.TRAIL_LENGTH * 100) + "%";
+    track.appendChild(tick);
   }
-  trail.appendChild(E("span", { class: "trail-tower", text: "🏰" }));
+  trail.appendChild(track);
   trail.appendChild(E("span", { class: "scr-trail-label", text: "до башни " + left + " " + util.plural(left, "шаг", "шага", "шагов") }));
   w.appendChild(trail);
   return { el: w };
 }
 function scrCastle() {
   var st = U.save.state;
+  /* Автоспасение при входе: праздник виден сразу. */
+  var just = rescueEligible();
+  var justIds = just.map(function (c) { return c.id; });
   var w = E("div", { class: "scr-castle" });
-  w.appendChild(sceneSvg());
-  w.appendChild(E("h2", { text: "Замок спасённых принцесс" }));
+  w.appendChild(castleMapSvg(justIds));
+  var head = E("div", { class: "scr-castle-head" });
+  head.appendChild(E("h2", { text: "Замок спасённых принцесс" }));
+  head.appendChild(E("div", { class: "scr-castle-chip", text: "Замков: " + st.castlesDone + " из " + CFG.CASTLES.length }));
+  head.appendChild(E("div", { class: "scr-castle-chip gold", text: "★ " + st.stars }));
+  w.appendChild(head);
   if (!st.princesses.length) {
     w.appendChild(E("p", { class: "scr-lead", text: "Пока пусто. Дойди до башни — и первая принцесса появится здесь." }));
   } else {
@@ -356,6 +497,16 @@ function scrCastle() {
       g.appendChild(c);
     });
     w.appendChild(g);
+  }
+  if (just.length) {
+    U.audio.play("fanfare");
+    U.fx.confetti();
+    just.forEach(function (c) {
+      toast("Замок спасён: " + c.name + "! " +
+        (c._item ? "Награда: " + U.rewards.itemName(c._item) + "!" : "Все украшения уже твои!"));
+    });
+    if (U.achievements) U.achievements.track();
+    updateHud();
   }
   return { el: w };
 }
