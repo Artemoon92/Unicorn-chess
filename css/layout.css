@@ -26,7 +26,30 @@
      сразу на всю ширину, кнопки и подсказка — под доской.
      Левая колонка распускается (display:contents), этажей над
      доской больше нет.
+
+   Блок C (шестая правка):
+   • Мягкая глубина фона: бледные облака SVG через body::before,
+     fixed-слой позади контента, не затрагивает существующий
+     градиент и не скроллится с игрой.
    ============================================================ */
+
+/* Мягкая глубина фона: бледные лавандовые облака SVG,
+   fixed-слой позади контента, не скроллится с игрой,
+   не перекрывает модальные окна (z-index: -1). */
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 300px;
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 200'><ellipse cx='180' cy='70' rx='140' ry='65' fill='%23E9DDFB' opacity='0.28'/><ellipse cx='520' cy='90' rx='160' ry='75' fill='%23E9DDFB' opacity='0.24'/><ellipse cx='750' cy='60' rx='120' ry='55' fill='%23E9DDFB' opacity='0.3'/></svg>");
+  background-size: 800px 200px;
+  background-repeat: repeat-x;
+  background-position: top;
+  pointer-events: none;
+  z-index: -1;
+}
 
 .app{
   max-width:var(--wrap);
