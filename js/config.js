@@ -5,33 +5,24 @@
    от других файлов не зависит. Изменяемые настройки игрока
    (звук, прогресс) живут в save.js, не здесь.
 
-   Изменения 0.4.0 (Э3):
-   • ACH_GOALS: 12 семей, у каждой три порога — бронза/серебро/
-     золото. Всего 36 наград. Ключи семей — те же, что в сейве
-     (ach.progress, ach.tiers), новые счётчики уже есть с Э1.
-   • ACH_ORDER — порядок семей на экране наград.
-   • ACH_TIERS, ACH_TIER_NAMES, ACH_TIER_KID, ACH_TIER_COLORS —
-     уровни различаются не только цветом: подпись и палитра
-     рамки/ленты берутся отсюда, рисунок — в achievements.js.
-   • Каталог украшений, шахматы, генератор, режимы не менялись.
-
-   Правки гардероба (четвёртая правка):
-   • Гривы убраны: слот mane заменён на top (топики). Шесть
-     топиков: четыре однотонных обычных, радужный и с узором —
-     редкие. Каталог остаётся 87 предметов, баланс 63/18/6.
-   • Порядок слоёв: плащ теперь поверх тела (читаются плечи и
-     кромка), топик между телом и плащом, под подбородком.
-   • Старые id грив в сейвах — сироты: фильтруются шагом rewards.
-
-   Пятая правка: исправлена шапка комментария (убрано иноязычное
-   слово). Состав каталога, слотов и слоёв прежний.
-
-   Блок D (шестая правка):
-   • Карта замков: пять регионов строгого маршрута (лето, море,
-     горы, зима, лава), у каждого свой замок и цена в звёздах
-     (10/25/50/90/150). Спасение автоматическое по маршруту при
-     входе на карту замков, если звёзд хватает; цена списывается.
-     Палитра региона задаёт стиль замка и область карты.
+   Блок F (шахматы + прогресс), итоговая схема:
+   • Схема сейва 3: тренажёр не в релизе, слом сейвов разрешён.
+   • Звёзды ТРЁХ цветов (развитие=красная, охота=синяя,
+     щит=зелёная), только копятся, никогда не тратятся.
+     Эксперт даёт звезду спрятанного типа.
+   • Замки (5) открываются при наборе нужного количества
+     КАЖДОГО цвета, без списания; предметов не дают.
+   • Тропа = «до сундука»: 5 задач любого цвета → сундук.
+   • Сундук: жребий 75/20/5 (обычное/редкое/особое) + добор
+     из остатка; всегда один новый предмет, без дублей.
+   • Уровни троп: +1 за каждые 7 решённых задач, максимум 8.
+   • Награды: только бейджи, без звёздных бонусов.
+   • Щит открыт сразу; эксперт — с первого замка.
+   • Сердечки убраны; константы ниже мёртвые до блока E.
+   • Перебор: глубина 3 + досчёт взятий, порог 0.5 пешки.
+   • Вариативность огра 25%/15%; журнал расстановок 500.
+   • Многоходовые: охота 2-й шаг с 4 ур., 3-й с 6;
+     развитие/щит 2-й шаг с 5 ур.
    ============================================================ */
 (function () {
 "use strict";
@@ -40,42 +31,46 @@ var CFG = {
   /* ---------- Версия и сохранение ---------- */
   VERSION: "0.4.0",
   SAVE_KEY: "unicorn-rescue-save",
-  SAVE_SCHEMA: 2,                 // версия структуры localStorage
-  /* ---------- Шахматы (§3) ----------
-     Правила полные и нативные в chess.js — рокировка, взятие
-     на проходе, промо, шах/мат/пат. Scope ребёнка прежний:
-     промо всегда в ферзя, мат/пат определяются и завершают
-     задачу, но не являются целью; рокировку и взятие на проходе
-     ребёнок может исполнить когда легально, форсировать не нужно. */
+  SAVE_SCHEMA: 3,                 // версия структуры localStorage (блок F: тестовый слом)
+  /* ---------- Шахматы (§3) ---------- */
   BOARD_SIZE: 8,
-  SIDE_U: "u",                    // свои: единорого-коты (светлые)
-  SIDE_O: "o",                    // огры (тёмные)
+  SIDE_U: "u",                    // белые
+  SIDE_O: "o",                    // чёрные
   PIECES: ["K", "Q", "R", "B", "N", "P"],
-  PIECE_NAMES: {                  // id спрайта: side + "-" + name
+  PIECE_NAMES: {
     K: "king", Q: "queen", R: "rook",
     B: "bishop", N: "knight", P: "pawn"
   },
-  PIECE_VALUE: { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 }, // K не оцениваем
-  PROMOTE_TO: "Q",                // превращение всегда в ферзя
-  // Индекс ряда: 0 = 8-я горизонталь (верх доски), 7 = 1-я (низ).
-  PAWN_HOME: { u: 6, o: 1 },      // свои: 2-я горизонталь, огры: 7-я
-  PAWN_DIR: { u: -1, o: 1 },      // направление движения пешки
-  /* ---------- Ритуал хода и подсказка (§4) ---------- */
-  HEARTS_PER_TASK: 3,
-  HINT_AFTER_ERRORS: 2,           // текстовая подсказка после 2 ошибок
-  HINT_ALWAYS_FREE: true,         // подсказка не тратит сердечки никогда
-  /* ---------- Тропа и миссия (§7) ---------- */
-  TRAIL_LENGTH: 7,
-  TRAIL_MIN: 0,                   // ниже нуля не уходим
+  PIECE_VALUE: { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 },
+  PROMOTE_TO: "Q",
+  PAWN_HOME: { u: 6, o: 1 },
+  PAWN_DIR: { u: -1, o: 1 },
+  /* ---------- Подсказка (§4) ----------
+     Сердечки убраны (блок F): ресурса нет, попытки бесконечные.
+     Константы сердечек ниже — мёртвые, удаление в блоке E. */
+  HEARTS_PER_TASK: 3,             // мёртв с блока F: удаление в E
+  HINT_AFTER_ERRORS: 2,
+  HINT_ALWAYS_FREE: true,
+  /* ---------- Перебор и приём ходов (блок F) ---------- */
+  SEARCH_DEPTH: 3,                // полуходов вперёд + досчёт взятий
+  SEARCH_MARGIN: 0.5,             // порог близости оценки, в пешках
+  /* ---------- Звёзды трёх цветов (блок F) ---------- */
+  STAR_COLOR: { develop: "red", hunt: "blue", shield: "green" },
+  STAR_HEX: { red: "#FF5A5F", blue: "#4C8DFF", green: "#3DC96F" },
+  STAR_COLOR_NAMES: { red: "красные", blue: "синие", green: "зелёные" },
+  /* ---------- Тропа до сундука (блок F) ---------- */
+  TRAIL_LENGTH: 5,                // задач любого цвета до сундука
+  TRAIL_MIN: 0,
   STEP_SOLVED: 1,
-  STEP_BLUNDER: -1,
-  MISSION_TASKS_MIN: 6,
-  MISSION_TASKS_MAX: 8,
-  /* ---------- Карта замков (§7, блок D) ----------
-     Строгий маршрут: замки спасаются по порядку, цена в звёздах.
-     Спасение происходит при входе на карту замков, если звёзд
-     хватает; цена списывается, регион даёт принцессу и особое
-     украшение. Регион задаёт стиль замка и палитру области. */
+  STEP_BLUNDER: 0,                // зевок не отнимает шаг
+  MISSION_TASKS_MIN: 6,           // мёртв с блока F: миссия-до-башни ушла
+  MISSION_TASKS_MAX: 8,           // мёртв с блока F
+  /* ---------- Сундук и предметы (блок F) ---------- */
+  CHEST_RARITY_CHANCE: { common: 0.75, rare: 0.20, special: 0.05 },
+  DECO_MILESTONES: [5, 15, 30],   // мёртв с блока F: юбилеи ушли
+  /* ---------- Карта замков (блок F) ----------
+     Строгий маршрут; замок открывается при наборе нужного
+     количества КАЖДОГО цвета, без списания. Предметов не даёт. */
   CASTLE_REGIONS: [
     { id: "summer",   name: "Летний луг",    ground: "#8FE3D4", accent: "#63CDBB", sky: "#CDBBF7" },
     { id: "sea",      name: "Морская бухта", ground: "#B8F2EC", accent: "#4ECDC4", sky: "#C6EFE9" },
@@ -84,19 +79,26 @@ var CFG = {
     { id: "lava",     name: "Лавовый край",  ground: "#5A4470", accent: "#F06292", sky: "#3A2E55" }
   ],
   CASTLES: [
-    { id: "castle-summer",   region: "summer",   name: "Замок Летнего луга",   cost: 10 },
-    { id: "castle-sea",      region: "sea",      name: "Замок Морской бухты",  cost: 25 },
-    { id: "castle-mountain", region: "mountain", name: "Замок Горного пика",   cost: 50 },
-    { id: "castle-winter",   region: "winter",   name: "Замок Зимней долины",  cost: 90 },
-    { id: "castle-lava",     region: "lava",     name: "Замок Лавового края",  cost: 150 }
+    { id: "castle-summer",   region: "summer",   name: "Замок Летнего луга",   need: { red: 4,  blue: 4,  green: 4 } },
+    { id: "castle-sea",      region: "sea",      name: "Замок Морской бухты",  need: { red: 8,  blue: 8,  green: 8 } },
+    { id: "castle-mountain", region: "mountain", name: "Замок Горного пика",   need: { red: 14, blue: 14, green: 14 } },
+    { id: "castle-winter",   region: "winter",   name: "Замок Зимней долины",  need: { red: 22, blue: 22, green: 22 } },
+    { id: "castle-lava",     region: "lava",     name: "Замок Лавового края",  need: { red: 30, blue: 30, green: 30 } }
   ],
-  /* ---------- Режимы (§5) ---------- */
-  MODE_IDS: ["develop", "hunt", "shield"],
+  /* ---------- Режимы (блок F) ---------- */
+  MODE_IDS: ["develop", "hunt", "shield", "expert"],
   LEVELS_PER_MODE: 8,
-  MODE_UNLOCK: { shield: { develop: 1, hunt: 1 } },
-  /* ---------- Ручки сложности (§6) ----------
-     Генератор эти поля не использует: они остаются метаданными
-     ramp в задаче (вестигиаль, судьба — Э11). */
+  LEVEL_TASKS: 7,                 // решённых задач тропы на уровень
+  MODE_UNLOCK: {
+    shield: null,                 // открыт сразу
+    expert: { castle: 1 }         // с первого спасённого замка
+  },
+  /* ---------- Многоходовые задачи (блок F) ---------- */
+  HUNT_STEP2_LEVEL: 4,
+  HUNT_STEP3_LEVEL: 6,
+  DEVELOP_STEP2_LEVEL: 5,
+  SHIELD_STEP2_LEVEL: 5,
+  /* ---------- Ручки сложности (вестигиаль, судьба — E) ---------- */
   DIFF_RAMP: [
     { pieces: 8,  traps: 1, guard: false, sneaky: false },
     { pieces: 9,  traps: 1, guard: false, sneaky: false },
@@ -107,32 +109,37 @@ var CFG = {
     { pieces: 16, traps: 3, guard: true,  sneaky: true  },
     { pieces: 18, traps: 3, guard: true,  sneaky: true  }
   ],
-  /* ---------- Генератор (§6) ---------- */
+  /* ---------- Генератор ---------- */
   GEN_MAX_ATTEMPTS: 300,          // не используется с 0.3.0
-  GEN_MAX_CANDIDATES: 40,         // симуляций ходов на позицию
+  GEN_MAX_CANDIDATES: 40,
   GEN_BANK_FALLBACK: true,        // не используется с 0.3.0
-  /* ---------- Огр — педагогический движок (§6) ---------- */
+  /* ---------- Огр (блок F) ---------- */
   OGRE_DELAY_MIN_MS: 500,
   OGRE_DELAY_MAX_MS: 1000,
   OGRE_THREAT_CHANCE: 0.25,
-  /* ---------- Производительность и эффекты (§13) ---------- */
+  OGRE_VAR_RANDOM: 0.25,          // доля случайных ходов в розыгрыше
+  OGRE_VAR_WEAK: 0.15,            // доля откровенно слабых ходов
+  /* ---------- Журнал расстановок (блок F) ---------- */
+  FENLOG_KEY: "unicorn-rescue-fenlog",
+  FENLOG_LIMIT: 500,
+  /* ---------- Производительность и эффекты ---------- */
   DPR_CAP: 2,
   PARTICLES_MAX: 300,
   CONFETTI_COUNT: 120,
   FX_MIN_FRAME_MS: 16,
   ALLOW_SVG_FILTERS: false,
   /* ---------- Длительности анимаций (мс) ---------- */
-  MOVE_MS: 180,                   // оживает в Э6: ход копией
-  CAPTURE_MS: 220,                // оживает в Э6: взятие
-  GHOST_PULSE_MS: 1200,           // мёртв с 0.2.1: удаление в Э11
-  HEART_BREAK_MS: 500,
+  MOVE_MS: 180,
+  CAPTURE_MS: 220,
+  GHOST_PULSE_MS: 1200,           // мёртв с 0.2.1: удаление в E
+  HEART_BREAK_MS: 500,            // мёртв с блока F: удаление в E
   CHEST_OPEN_MS: 900,
-  /* ---------- Звук (§14) ---------- */
+  /* ---------- Звук ---------- */
   SOUND_DEFAULT_ON: true,
   MASTER_VOLUME: 0.6,
 
   /* ============================================================
-     ГАРДЕРОБ (§7). Гибрид: якорные слоты и свободные слоты.
+     ГАРДЕРОБ. Гибрид: якорные слоты и свободные слоты.
      ============================================================ */
   ANCHORS: ["head", "eyes", "cloak", "wings", "horn", "top"],
   FREE_SLOTS: { necklace: 2, bracelet: 3, earring: 2, tail: 3 },
@@ -142,7 +149,6 @@ var CFG = {
   ],
   DECO_RARITY: ["common", "rare", "special"],
   DECO_RARITY_NAMES: { common: "обычное", rare: "редкое", special: "особое" },
-  DECO_MILESTONES: [5, 15, 30],
   DECO_COLORS: {
     gold:  { base: "#FFD166", dark: "#EFA93B", light: "#FFE9A8" },
     rose:  { base: "#FF8FAB", dark: "#F06292", light: "#FFD3E0" },
@@ -167,10 +173,7 @@ var CFG = {
     tail:     { bow: "Бант на хвост", ribbon: "Лента на хвост", bell: "Бубенец на хвост" }
   },
 
-  /* ---------- Каталог: 87 предметов ----------
-     63 обычных (по одному за спасение), 18 редких, 6 особых
-     (вехи и золотые уровни достижений). Дубли исключены выдачей.
-     Гривы заменены топиками: 4 обычных однотонных + 2 редких. */
+  /* ---------- Каталог: 87 предметов (63/18/6) ---------- */
   DECO: [
     /* Головные: 4 формы × 3 цвета = 12 */
     { id: "head-crown-gold",      class: "anchor", slot: "head", family: "crown",     variant: 0, color: "gold",  rarity: "special" },
@@ -185,7 +188,6 @@ var CFG = {
     { id: "head-panama-gold",     class: "anchor", slot: "head", family: "panama",    variant: 3, color: "gold",  rarity: "common" },
     { id: "head-panama-rose",     class: "anchor", slot: "head", family: "panama",    variant: 3, color: "rose",  rarity: "common" },
     { id: "head-panama-turq",     class: "anchor", slot: "head", family: "panama",    variant: 3, color: "turq",  rarity: "common" },
-
     /* Очки: 4 оправы × 3 цвета = 12 */
     { id: "eyes-round-lav",       class: "anchor", slot: "eyes", family: "round",     variant: 0, color: "lav",   rarity: "common" },
     { id: "eyes-round-turq",      class: "anchor", slot: "eyes", family: "round",     variant: 0, color: "turq",  rarity: "common" },
@@ -199,7 +201,6 @@ var CFG = {
     { id: "eyes-heart-lav",       class: "anchor", slot: "eyes", family: "heart",     variant: 3, color: "lav",   rarity: "rare" },
     { id: "eyes-heart-turq",      class: "anchor", slot: "eyes", family: "heart",     variant: 3, color: "turq",  rarity: "common" },
     { id: "eyes-heart-gold",      class: "anchor", slot: "eyes", family: "heart",     variant: 3, color: "gold",  rarity: "common" },
-
     /* Плащи: 3 формы × 3 цвета = 9 */
     { id: "cloak-short-lav",      class: "anchor", slot: "cloak", family: "short",    variant: 0, color: "lav",   rarity: "common" },
     { id: "cloak-short-turq",     class: "anchor", slot: "cloak", family: "short",    variant: 0, color: "turq",  rarity: "common" },
@@ -210,7 +211,6 @@ var CFG = {
     { id: "cloak-hood-lav",       class: "anchor", slot: "cloak", family: "hood",     variant: 2, color: "lav",   rarity: "rare" },
     { id: "cloak-hood-turq",      class: "anchor", slot: "cloak", family: "hood",     variant: 2, color: "turq",  rarity: "common" },
     { id: "cloak-hood-rose",      class: "anchor", slot: "cloak", family: "hood",     variant: 2, color: "rose",  rarity: "special" },
-
     /* Крылья: 3 формы × 2 цвета = 6 */
     { id: "wings-feather-pearl",  class: "anchor", slot: "wings", family: "feather",   variant: 0, color: "pearl", rarity: "common" },
     { id: "wings-feather-gold",   class: "anchor", slot: "wings", family: "feather",   variant: 0, color: "gold",  rarity: "rare" },
@@ -218,7 +218,6 @@ var CFG = {
     { id: "wings-butterfly-gold", class: "anchor", slot: "wings", family: "butterfly", variant: 1, color: "gold",  rarity: "rare" },
     { id: "wings-fairy-pearl",    class: "anchor", slot: "wings", family: "fairy",     variant: 2, color: "pearl", rarity: "rare" },
     { id: "wings-fairy-gold",     class: "anchor", slot: "wings", family: "fairy",     variant: 2, color: "gold",  rarity: "special" },
-
     /* Рог: 3 узора × 2 цвета = 6 */
     { id: "horn-spiral-gold",     class: "anchor", slot: "horn", family: "spiral",    variant: 0, color: "gold",  rarity: "common" },
     { id: "horn-spiral-turq",     class: "anchor", slot: "horn", family: "spiral",    variant: 0, color: "turq",  rarity: "common" },
@@ -226,16 +225,14 @@ var CFG = {
     { id: "horn-stripe-turq",     class: "anchor", slot: "horn", family: "stripe",    variant: 1, color: "gold",  rarity: "common" },
     { id: "horn-gem-gold",        class: "anchor", slot: "horn", family: "gem",       variant: 2, color: "gold",  rarity: "special" },
     { id: "horn-gem-turq",        class: "anchor", slot: "horn", family: "gem",       variant: 2, color: "turq",  rarity: "rare" },
-
-    /* Топики вместо грив: 4 однотонных обычных + 2 редких = 6 */
+    /* Топики: 4 обычных + 2 редких = 6 */
     { id: "top-plain-rose",       class: "anchor", slot: "top", family: "plain",      variant: 0, color: "rose",  rarity: "common" },
     { id: "top-plain-turq",       class: "anchor", slot: "top", family: "plain",      variant: 0, color: "turq",  rarity: "common" },
     { id: "top-plain-lav",        class: "anchor", slot: "top", family: "plain",      variant: 0, color: "lav",   rarity: "common" },
     { id: "top-plain-gold",       class: "anchor", slot: "top", family: "plain",      variant: 0, color: "gold",  rarity: "common" },
     { id: "top-rainbow-pearl",    class: "anchor", slot: "top", family: "rainbow",    variant: 1, color: "pearl", rarity: "rare" },
     { id: "top-pattern-rose",     class: "anchor", slot: "top", family: "pattern",    variant: 2, color: "rose",  rarity: "rare" },
-
-    /* Бусы: 3 формы × 3 цвета = 9, два слота (короткое/длинное) */
+    /* Бусы: 3 формы × 3 цвета = 9 */
     { id: "necklace-beads-gold",  class: "free", slot: "necklace", family: "beads",   variant: 0, color: "gold",  rarity: "common" },
     { id: "necklace-beads-turq",  class: "free", slot: "necklace", family: "beads",   variant: 0, color: "turq",  rarity: "common" },
     { id: "necklace-beads-rose",  class: "free", slot: "necklace", family: "beads",   variant: 0, color: "rose",  rarity: "common" },
@@ -245,8 +242,7 @@ var CFG = {
     { id: "necklace-chain-gold",  class: "free", slot: "necklace", family: "chain",   variant: 2, color: "gold",  rarity: "rare" },
     { id: "necklace-chain-turq",  class: "free", slot: "necklace", family: "chain",   variant: 2, color: "turq",  rarity: "common" },
     { id: "necklace-chain-rose",  class: "free", slot: "necklace", family: "chain",   variant: 2, color: "rose",  rarity: "common" },
-
-    /* Браслеты: 3 формы × 3 цвета = 9, три слота по лапам */
+    /* Браслеты: 3 формы × 3 цвета = 9 */
     { id: "bracelet-band-gold",   class: "free", slot: "bracelet", family: "band",    variant: 0, color: "gold",  rarity: "common" },
     { id: "bracelet-band-turq",   class: "free", slot: "bracelet", family: "band",    variant: 0, color: "turq",  rarity: "common" },
     { id: "bracelet-band-rose",   class: "free", slot: "bracelet", family: "band",    variant: 0, color: "rose",  rarity: "common" },
@@ -256,8 +252,7 @@ var CFG = {
     { id: "bracelet-bell-gold",   class: "free", slot: "bracelet", family: "bell",    variant: 2, color: "gold",  rarity: "rare" },
     { id: "bracelet-bell-turq",   class: "free", slot: "bracelet", family: "bell",    variant: 2, color: "turq",  rarity: "common" },
     { id: "bracelet-bell-rose",   class: "free", slot: "bracelet", family: "bell",    variant: 2, color: "rose",  rarity: "common" },
-
-    /* Серьги: 3 формы × 3 цвета = 9, два слота (левое/правое ухо) */
+    /* Серьги: 3 формы × 3 цвета = 9 */
     { id: "earring-drop-gold",    class: "free", slot: "earring", family: "drop",     variant: 0, color: "gold",  rarity: "common" },
     { id: "earring-drop-turq",    class: "free", slot: "earring", family: "drop",     variant: 0, color: "turq",  rarity: "common" },
     { id: "earring-drop-rose",    class: "free", slot: "earring", family: "drop",     variant: 0, color: "rose",  rarity: "common" },
@@ -267,8 +262,7 @@ var CFG = {
     { id: "earring-ring-gold",    class: "free", slot: "earring", family: "ring",     variant: 2, color: "gold",  rarity: "rare" },
     { id: "earring-ring-turq",    class: "free", slot: "earring", family: "ring",     variant: 2, color: "turq",  rarity: "common" },
     { id: "earring-ring-rose",    class: "free", slot: "earring", family: "ring",     variant: 2, color: "rose",  rarity: "common" },
-
-    /* Хвост: 3 формы × 3 цвета = 9, три позиции по длине */
+    /* Хвост: 3 формы × 3 цвета = 9 */
     { id: "tail-bow-gold",        class: "free", slot: "tail", family: "bow",         variant: 0, color: "gold",  rarity: "common" },
     { id: "tail-bow-turq",        class: "free", slot: "tail", family: "bow",         variant: 0, color: "turq",  rarity: "common" },
     { id: "tail-bow-rose",        class: "free", slot: "tail", family: "bow",         variant: 0, color: "rose",  rarity: "common" },
@@ -281,24 +275,27 @@ var CFG = {
   ],
 
   /* ============================================================
-     ДОСТИЖЕНИЯ (§7). 12 семей × 3 уровня = 36 наград.
-     Пороги: бронза / серебро / золото.
+     ДОСТИЖЕНИЯ. 12 наград × 3 ступени = 36 бейджей.
+     Блок F: только бейджи, без звёздных бонусов.
+     rescue = замки (максимум 5) → пороги 1/3/5.
+     persistent = сундуки. stargazer = сумма трёх цветов.
+     explorer = меньший уровень среди базовых троп.
      ============================================================ */
   ACH_ORDER: [
     "rescue", "cleanPaws", "hunter", "shield", "noHint", "firstSteps",
     "stargazer", "fashionista", "persistent", "explorer", "firstTry", "calmPaws"
   ],
   ACH_GOALS: {
-    rescue:      [1, 5, 15],      // спасённых принцесс
+    rescue:      [1, 3, 5],       // спасённых замков
     cleanPaws:   [10, 25, 50],    // ходов без зевков подряд
     hunter:      [10, 25, 50],    // взятий без размена
     shield:      [10, 25, 50],    // спасений своей фигуры
     noHint:      [10, 25, 50],    // ходов без подсказки подряд
     firstSteps:  [10, 50, 150],   // всего ходов
-    stargazer:   [20, 60, 150],   // звёзд
+    stargazer:   [20, 60, 150],   // сумма звёзд трёх цветов
     fashionista: [5, 20, 45],     // открыто украшений
-    persistent:  [3, 10, 25],     // миссий
-    explorer:    [3, 5, 8],       // уровень в КАЖДОЙ тропе
+    persistent:  [3, 10, 25],     // открыто сундуков
+    explorer:    [3, 5, 8],       // уровень в каждой базовой тропе
     firstTry:    [5, 20, 50],     // задач с первой попытки
     calmPaws:    [3, 10, 25]      // задач без ошибок подряд
   },
@@ -309,8 +306,6 @@ var CFG = {
     silver: "уже мастер",
     gold: "высший класс"
   },
-  /* Палитра уровня: рамка бейджа, лента и подпись.
-     Рисунок рамки и ленты различается по уровню в achievements.js. */
   ACH_TIER_COLORS: {
     bronze: { base: "#C98A4B", dark: "#8C5A2B", light: "#F2C79A" },
     silver: { base: "#C6D0E0", dark: "#8A97AF", light: "#EFF4FB" },
