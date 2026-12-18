@@ -1,18 +1,22 @@
 /* ============================================================
-   gen.js — генерация задач (блок F, правка 0.4.2).
-   Исправлено: в nextStep проверка продолжения считалась с
-   глубиной = уровень (лишний аргумент). Теперь глубина всегда 2,
-   как и при подборе задачи: быстро и одинаково на всех уровнях.
-   Остальное — как в 0.4.1: обе стороны, приём 2–3 близких ходов,
-   ловушка и наказание по перебору, вариативность огра,
-   многоходовые от реального хода, журнал, зеркальный банк.
+   gen.js — генерация задач (блок F, правка 0.4.3).
+   Исправлено:
+   • «Щит»: эталон оценки = лучший ход, СПАСАЮЩИЙ висящую фигуру;
+     приём и подсказка — только среди спасающих ходов. Отступления
+     коня больше не бракуются, подсказка не указывает на посторонний
+     ход (король в угол), который фигуру не спасает.
+   • Дешёвый отсев позиций без темы ДО дорогого перебора (щит: ровно
+     одна висящая; охота: есть даровое взятие; развитие: есть ход
+     развития) — генерация заметно быстрее.
+   • Больше попыток для щита и разнообразнее запасной банк.
+   Остальное — как в 0.4.2.
    ============================================================ */
 (function () {
 "use strict";
 window.U = window.U || {};
 var CFG = U.config, C = U.chess, util = U.util;
 var N = C.SIZE, U_ = CFG.SIDE_U, O_ = CFG.SIDE_O;
-var DROP = 1.0;                  // потеря >= пешки = зевок (порог ловушки)
+var DROP = 1.0;
 var START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 var GAMES = 4;
 
@@ -43,51 +47,72 @@ function hangingSquares(pos, map, side) {
   }
   return out;
 }
+function isDevMove(pos, m, side) {
+  var p = pos.b[m.from];
+  return ((p.t === "N" || p.t === "B") && rankOf(m.from) === homeRank(side) && forward(m, side) && !isRim(m.to)) ||
+         (p.t === "P" && Math.abs(rankOf(m.to) - rankOf(m.from)) === 2 && isCenterFile(m.from));
+}
+function resolvesHang(pos, m, map, hang) {
+  var e = C.evaluateMove(pos, m, map);
+  return hang.every(function (h) { return e.hanging.indexOf(h) < 0; });
+}
 
 /* ---------- Приём: 2–3 близких хода + явная ловушка ---------- */
 function acceptance(pos, mode, side, depth) {
   var map = C.attackMap(pos);
+  var ms0 = C.legalMoves(pos, side);
+  if (!ms0.length) return null;
+  /* Дешёвый отсев без темы до перебора. */
+  if (mode === "shield") {
+    if (hangingSquares(pos, map, side).length !== 1) return null;
+  } else if (mode === "hunt") {
+    var freeCap = ms0.some(function (m) {
+      return m.capture && !C.evaluateMove(pos, m, map).victimGuarded;
+    });
+    if (!freeCap) return null;
+  } else {
+    if (!ms0.some(function (m) { return isDevMove(pos, m, side); })) return null;
+  }
   var scores = U.engine.scoreMoves(pos, side, depth);
   if (!scores.length) return null;
-  var best = scores[0].score;
-  var good = [], traps = [];
-  scores.forEach(function (s) {
-    var m = s.move;
-    if (s.score >= best - CFG.SEARCH_MARGIN) good.push(m);
-    if (s.score <= best - DROP) {
-      var e = C.evaluateMove(pos, m, map);
-      if (m.capture && !e.victimGuarded) traps.push(m);
-      else if (mode === "develop") {
-        var p = pos.b[m.from];
-        var weak = (p.t === "P" && (isRim(m.from) || fileOf(m.from) === 1 || fileOf(m.from) === 6)) ||
-                   (p.t === "N" && isRim(m.to));
-        if (weak) traps.push(m);
-      }
-    }
-  });
-  if (good.length < 2 || !traps.length) return null;
-  if (mode === "develop") {
-    var hasDev = good.some(function (m) {
-      var p = pos.b[m.from];
-      return ((p.t === "N" || p.t === "B") && rankOf(m.from) === homeRank(side) && forward(m, side) && !isRim(m.to)) ||
-             (p.t === "P" && Math.abs(rankOf(m.to) - rankOf(m.from)) === 2 && isCenterFile(m.from));
-    });
-    if (!hasDev) return null;
-  } else if (mode === "hunt") {
-    if (!good.some(function (m) { return m.capture; })) return null;
-  } else if (mode === "shield") {
+  var best, good = [], traps = [];
+  if (mode === "shield") {
     var hang = hangingSquares(pos, map, side);
-    if (hang.length !== 1) return null;
-    var resolves = good.some(function (m) {
-      var e = C.evaluateMove(pos, m, map);
-      return hang.every(function (h) { return e.hanging.indexOf(h) < 0; });
+    var res = scores.filter(function (s) { return resolvesHang(pos, s.move, map, hang); });
+    if (res.length < 2) return null;
+    best = res[0].score;
+    good = res.filter(function (s) { return s.score >= best - CFG.SEARCH_MARGIN; })
+              .map(function (s) { return s.move; });
+    traps = scores.filter(function (s) { return s.score <= best - DROP; })
+                  .map(function (s) { return s.move; });
+    if (good.length < 2 || !traps.length) return null;
+  } else {
+    best = scores[0].score;
+    scores.forEach(function (s) {
+      var m = s.move;
+      if (s.score >= best - CFG.SEARCH_MARGIN) good.push(m);
+      if (s.score <= best - DROP) {
+        var e = C.evaluateMove(pos, m, map);
+        if (m.capture && !e.victimGuarded) traps.push(m);
+        else if (mode === "develop") {
+          var p = pos.b[m.from];
+          var weak = (p.t === "P" && (isRim(m.from) || fileOf(m.from) === 1 || fileOf(m.from) === 6)) ||
+                     (p.t === "N" && isRim(m.to));
+          if (weak) traps.push(m);
+        }
+      }
     });
-    if (!resolves) return null;
+    if (good.length < 2 || !traps.length) return null;
+    if (mode === "develop") {
+      if (!good.some(function (m) { return isDevMove(pos, m, side); })) return null;
+    } else if (mode === "hunt") {
+      if (!good.some(function (m) { return m.capture; })) return null;
+    }
   }
   return { good: good, traps: traps, map: map, scores: scores, best: best };
 }
 
-/* ---------- Розыгрыш: огр вариативен, ребёнок разумен ---------- */
+/* ---------- Розыгрыш ---------- */
 function playSegment(pos, startPly, plies, rng, side, snaps) {
   for (var i = 0; i < plies; i++) {
     var m;
@@ -148,7 +173,6 @@ function taskFromGames(rng, level, side, mode, segPlies, minPly, maxPlies, budge
   return null;
 }
 
-/* ---------- Зеркало банка для чёрных ---------- */
 function mirrorFen(fen) {
   var p = String(fen).trim().split(/\s+/);
   function swapCase(str) {
@@ -181,7 +205,9 @@ var CERTIFIED = {
     "4r1k1/6p1/8/8/4N3/8/1P6/6K1 w - - 0 1",
     "4r1k1/6p1/8/8/4N3/8/1P1P4/6K1 w - - 0 1",
     "4r1k1/6p1/8/8/4R3/8/1P4PP/6K1 w - - 0 1",
-    "6k1/6p1/2p5/8/1p6/2N5/6PP/6K1 w - - 0 1"
+    "6k1/6p1/2p5/8/1p6/2N5/6PP/6K1 w - - 0 1",
+    "4k3/8/8/8/1b6/8/3N4/4K3 w - - 0 1",
+    "6k1/8/8/8/8/8/6r1/6KN w - - 0 1"
   ]
 };
 
@@ -227,7 +253,7 @@ function makeTask(mode, level, seed, side) {
   var t = null;
   try {
     if (mode === "develop") t = taskFromGames(rng, level, side, mode, 12, 4, 12, 48);
-    else if (mode === "shield") t = taskFromGames(rng, level, side, mode, 20, 8, 32, 96);
+    else if (mode === "shield") t = taskFromGames(rng, level, side, mode, 20, 6, 40, 160);
     else t = taskFromGames(rng, level, side, mode, 20, 8, 40, 120);
   } catch (e) { t = null; }
   if (!t) t = bankTask(mode, level, seed, side);
@@ -236,8 +262,7 @@ function makeTask(mode, level, seed, side) {
   return t;
 }
 
-/* ---------- Продолжение от РЕАЛЬНОГО хода ребёнка ----------
-   0.4.2: глубина проверки продолжения фиксирована (2), а не уровень. */
+/* ---------- Продолжение от реального хода ---------- */
 function nextStep(pos, mode, side, level, playedMove) {
   var after = C.applyMove(pos, playedMove);
   var reply = U.engine.quietBest(after, 2);
