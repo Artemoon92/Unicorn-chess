@@ -1,61 +1,14 @@
 /* ============================================================
-   screens.js — оболочка и экраны (§8). Шестнадцатый <script>.
-   Титул, режимы, игра, гардероб, достижения, замок, уголок
-   родителей. Экранные подписки — util.on (offAll при смене),
-   постоянная панель — нативно. Игровой экран монтируется один раз.
-   Ход делается сразу по клику на клетку: тексты родителей
-   не упоминают подтверждение хода.
-
-   Изменения 0.4.0:
-   • Э1 (первая правка): таблица родителей читает stats.hint,
-     подпись «Подсказок».
-   • Э3 (вторая правка): тост о награде называет уровень
-     (Бронза/Серебро/Золото), кнопка «Награды» в шапке показывает
-     счётчик «получено/36» и обновляется вместе с HUD.
-
-   Блок A (третья правка):
-   • Настроение кота — один голос: экран передаёт героя игре
-     (U.game.setHeroApi), команды идут через U.game.mood.
-
-   Блок A, доделка (четвёртая правка):
-   • Подмигивание по таймеру: один setInterval раз в 7 секунд,
-     только пока показан игровой экран и фаза idle; снимается
-     при уходе с игрового экрана.
-
-   Перекомпоновка (пятая правка):
-   • Шапка в два ряда: первый — навигация и звук справа,
-     название убрано; второй — плашка контекста слева, строка
-     состояния по центру, звёзды справа.
-   • Плашка и состояние живут в шапке только на игровом экране:
-     игра отдаёт их узлы через placeGameHud, экран прячет их
-     места на остальных экранах.
-
-   Блок C (шестая правка):
-   • Кнопка звука — иконкой-эмодзи: начальный знак 🔊, дальше
-     состояние ведёт audio.syncBtn (🔊/🔇); data-state и title
-     прежние, стилизация выключенного состояния не меняется.
-
-   Блок D (седьмая правка):
-   • Обучение убрано из проекта полностью.
-
-   Блок D (восьмая правка):
-   • Рисованная сцена «осада замка» (страховка).
-
-   Блок D (девятая правка):
-   • Прогресс-бар тропы; карта замков пяти регионов строгого
-     маршрута с ценами и автоспасением при входе (праздник виден).
-
-   Блок D (десятая правка):
-   • Задник титула — сгенерированная картинка img/siege.jpg.
-
-   Блок D (одиннадцатая правка):
-   • Загрузчик картинки перебирает возможные пути и расширения;
-     только если ни один не загрузился — рисованная сцена.
-
-   Блок D (двенадцатая правка):
-   • Картинка осады показывается и в главном меню («Карта»)
-     banner-ом сверху: после первой игры приложение открывает
-     сразу «Карту», титул с картинкой больше не попадался.
+   screens.js — оболочка и экраны (блок F). Титул, режимы, игра,
+   гардероб, достижения, замок, уголок родителей.
+   Блок F:
+   • HUD: три счётчика звёзд по цветам вместо одной звезды.
+   • Четыре тропы (развитие/охота/щит/эксперт); щит открыт сразу,
+     эксперт — с первого замка. Тропа на карте — «до сундука».
+   • Карта замков: замок открывается при наборе нужного количества
+     КАЖДОГО цвета (без списания); под замком три цветных числа.
+     Праздник и принцесса при наборе; предметов замки не дают.
+   • Уголок родителей: звёзды суммой, сундуки, замки.
    ============================================================ */
 (function () {
 "use strict";
@@ -63,13 +16,18 @@ window.U = window.U || {};
 var CFG = U.config, util = U.util, E = util.el, S = util.svg, on = util.on;
 var INK = "#3A2E55", CREAM = "#FFF6E9", GOLD = "#FFD166", ROSE = "#FF8FAB",
     LAV = "#A78BFA", LAVD = "#7C5FD3", TURQ = "#4ECDC4";
-var app = null, screenEl = null, hudStars = null, navBtns = {};
+var app = null, screenEl = null, hudStars = null, hudStarEls = {}, navBtns = {};
 var currentId = null, currentApi = null;
 var gameHost = null, gameMounted = false, gameT0 = 0;
 var gameHeroApi = null;
 var winkTimer = 0;
 var toastBox = null;
 var ctxSlot = null, statusSlot = null;
+
+function totalStars() {
+  var s = U.save.state.stars || {};
+  return (s.red || 0) + (s.blue || 0) + (s.green || 0);
+}
 
 /* ---------- Декоративная сцена (страховка) ---------- */
 function sceneSvg() {
@@ -136,8 +94,6 @@ function sceneSvg() {
   h.appendChild(catGlyph(0, -14, 14));
   return s;
 }
-/* Задник: перебираем возможные пути/расширения картинки,
-   и только если ни один не загрузился — рисованная сцена. */
 function mountScene(host) {
   var SRC = ["img/siege.jpg", "img/siege.jpeg", "img/siege.png", "img/siege.JPG", "siege.jpg"];
   var img = E("img", { class: "scr-scene", alt: "Единорого-кот встречает огра с шахматной доской у замка, в окне принцесса" });
@@ -174,9 +130,13 @@ function modeIcon(id) {
     s.appendChild(S("path", { d: "M20,4 L25,14 L25,26 L15,26 L15,14 Z", fill: TURQ, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" }));
     s.appendChild(S("path", { d: "M10,26 L30,26 L30,31 L10,31 Z", fill: GOLD, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" }));
     s.appendChild(S("path", { d: "M17,31 L23,31 L23,37 L17,37 Z", fill: ROSE, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" }));
-  } else {
+  } else if (id === "shield") {
     s.appendChild(S("path", { d: "M20,4 L34,10 C34,26 28,34 20,37 C12,34 6,26 6,10 Z", fill: ROSE, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" }));
     s.appendChild(S("path", { d: "M20,12 L20,28 M13,18 L27,18", stroke: CREAM, "stroke-width": 3, "stroke-linecap": "round" }));
+  } else {
+    s.appendChild(S("path", { d: "M6,14 C6,8 14,6 20,6 C26,6 34,8 34,14 C34,22 28,28 20,28 C12,28 6,22 6,14 Z", fill: LAV, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" }));
+    s.appendChild(S("circle", { cx: 14, cy: 16, r: 3, fill: CREAM, stroke: INK, "stroke-width": 1.5 }));
+    s.appendChild(S("circle", { cx: 26, cy: 16, r: 3, fill: CREAM, stroke: INK, "stroke-width": 1.5 }));
   }
   return s;
 }
@@ -191,7 +151,7 @@ function catGlyph(x, y, r) {
   return g;
 }
 
-/* ---------- Карта замков (блок D) ---------- */
+/* ---------- Карта замков (блок F: пороги трёх цветов) ---------- */
 function castleMapSvg(justIds) {
   var s = S("svg", { class: "scr-castlemap", viewBox: "0 0 960 420" });
   function ga(parent, t, at) { parent.appendChild(S(t, at)); }
@@ -266,8 +226,14 @@ function castleMapSvg(justIds) {
       ga(g, "path", { d: "M" + (cx - 4) + "," + (BASE - 62) + " L" + (cx - 2) + "," + (BASE - 66) + " L" + cx + "," + (BASE - 63) + " L" + (cx + 2) + "," + (BASE - 66) + " L" + (cx + 4) + "," + (BASE - 62) + " Z", fill: GOLD, stroke: INK, "stroke-width": 1 });
     }
     ga(g, "path", { d: "M" + (cx - 11) + "," + BASE + " L" + (cx - 11) + "," + (BASE - 16) + " A11,11 0 0 1 " + (cx + 11) + "," + (BASE - 16) + " L" + (cx + 11) + "," + BASE + " Z", fill: LAVD, stroke: INK, "stroke-width": 2.5 });
-    ga(g, "rect", { x: cx - 34, y: BASE + 12, width: 68, height: 24, rx: 12, fill: rescued ? "#3DC96F" : (next ? GOLD : "#FFFDF7"), stroke: INK, "stroke-width": 2 });
-    txt(g, cx, BASE + 29, rescued ? "спасён" : c.cost + "★", 12, INK);
+    ga(g, "rect", { x: cx - 40, y: BASE + 12, width: 80, height: 24, rx: 12, fill: rescued ? "#3DC96F" : (next ? GOLD : "#FFFDF7"), stroke: INK, "stroke-width": 2 });
+    if (rescued) {
+      txt(g, cx, BASE + 29, "спасён", 12, INK);
+    } else {
+      txt(g, cx - 24, BASE + 29, String(c.need.red), 12, CFG.STAR_HEX.red);
+      txt(g, cx, BASE + 29, String(c.need.blue), 12, CFG.STAR_HEX.blue);
+      txt(g, cx + 24, BASE + 29, String(c.need.green), 12, CFG.STAR_HEX.green);
+    }
   });
   return s;
 }
@@ -276,8 +242,8 @@ function rescueEligible() {
   U.save.update(function (s) {
     while (s.castlesDone < CFG.CASTLES.length) {
       var c = CFG.CASTLES[s.castlesDone];
-      if (s.stars < c.cost) break;
-      s.stars -= c.cost;
+      var st = s.stars;
+      if (st.red < c.need.red || st.blue < c.need.blue || st.green < c.need.green) break;
       s.castlesDone++;
       s.princesses.push({ v: (s.castlesDone - 1) % 3, t: Date.now() });
       done.push(c);
@@ -309,7 +275,7 @@ function gameMood(m, back) {
   if (U.game && U.game.mood) U.game.mood(m, back);
 }
 
-/* ---------- Подмигивание по таймеру ---------- */
+/* ---------- Подмигивание ---------- */
 function startWink() {
   stopWink();
   winkTimer = setInterval(function () {
@@ -324,7 +290,10 @@ function stopWink() {
 
 /* ---------- Панель ---------- */
 function updateHud() {
-  if (hudStars) hudStars.textContent = "★ " + U.save.state.stars;
+  var st = U.save.state.stars || {};
+  if (hudStarEls.red) hudStarEls.red.textContent = st.red || 0;
+  if (hudStarEls.blue) hudStarEls.blue.textContent = st.blue || 0;
+  if (hudStarEls.green) hudStarEls.green.textContent = st.green || 0;
   if (navBtns.achievements && U.achievements) {
     navBtns.achievements.textContent = "Награды · " + U.achievements.earned() + "/" + U.achievements.total;
   }
@@ -361,7 +330,12 @@ function buildShell() {
   ctxSlot = E("div", { class: "scr-bar-ctx" });
   statusSlot = E("div", { class: "scr-bar-status" });
   var starsSlot = E("div", { class: "scr-bar-stars" });
-  hudStars = E("div", { class: "scr-stars", text: "★ 0" });
+  hudStars = E("div", { class: "scr-stars-hud" });
+  ["red", "blue", "green"].forEach(function (color) {
+    var chip = E("span", { class: "scr-star-chip", dataset: { color: color }, text: "0" });
+    hudStarEls[color] = chip;
+    hudStars.appendChild(chip);
+  });
   starsSlot.appendChild(hudStars);
   row2.appendChild(ctxSlot);
   row2.appendChild(statusSlot);
@@ -383,7 +357,7 @@ function scrTitle() {
   var hero = U.wardrobe.mountHero(heroBox, "joy");
   w.appendChild(heroBox);
   w.appendChild(E("h1", { text: "Единорого-коты спасают принцессу" }));
-  w.appendChild(E("p", { class: "scr-lead", text: "Проверь доску — и шаг за шагом к башне!" }));
+  w.appendChild(E("p", { class: "scr-lead", text: "Проверь доску — и шаг за шагом к сундуку!" }));
   var row = E("div", { class: "scr-row" });
   var play = E("button", { class: "btn big go", type: "button", text: "Играть" });
   on(play, "click", function () { U.audio.play("click"); show("modes"); });
@@ -394,8 +368,6 @@ function scrTitle() {
 function scrModes() {
   var st = U.save.state;
   var w = E("div", { class: "scr-modes" });
-  /* Главное меню: картина осады сверху, чтобы цель игры была
-     видна сразу, а не только на титуле первого запуска. */
   mountScene(w);
   w.appendChild(E("h2", { text: "Выбери тропу" }));
   var grid = E("div", { class: "scr-modegrid" });
@@ -408,7 +380,9 @@ function scrModes() {
     card.appendChild(E("div", { class: "scr-mode-kid", text: m.kid }));
     var meta;
     if (open) {
-      meta = "уровень " + md.level + " · миссий " + md.missions;
+      meta = "уровень " + md.level + " · решено " + md.solved;
+    } else if (m.unlock && m.unlock.castle != null) {
+      meta = "нужно: спасти первый замок";
     } else {
       meta = "нужно: " + Object.keys(m.unlock).map(function (k) {
         return U.modes.get(k).kid + " " + Math.min(st.modes[k].missions, m.unlock[k]) + "/" + m.unlock[k];
@@ -439,7 +413,7 @@ function scrModes() {
     track.appendChild(tick);
   }
   trail.appendChild(track);
-  trail.appendChild(E("span", { class: "scr-trail-label", text: "до башни " + left + " " + util.plural(left, "шаг", "шага", "шагов") }));
+  trail.appendChild(E("span", { class: "scr-trail-label", text: "до сундука " + left + " " + util.plural(left, "шаг", "шага", "шагов") }));
   w.appendChild(trail);
   return { el: w };
 }
@@ -452,10 +426,12 @@ function scrCastle() {
   var head = E("div", { class: "scr-castle-head" });
   head.appendChild(E("h2", { text: "Замок спасённых принцесс" }));
   head.appendChild(E("div", { class: "scr-castle-chip", text: "Замков: " + st.castlesDone + " из " + CFG.CASTLES.length }));
-  head.appendChild(E("div", { class: "scr-castle-chip gold", text: "★ " + st.stars }));
+  ["red", "blue", "green"].forEach(function (color) {
+    head.appendChild(E("div", { class: "scr-castle-chip star-" + color, text: "★ " + (st.stars[color] || 0) }));
+  });
   w.appendChild(head);
   if (!st.princesses.length) {
-    w.appendChild(E("p", { class: "scr-lead", text: "Пока пусто. Дойди до башни — и первая принцесса появится здесь." }));
+    w.appendChild(E("p", { class: "scr-lead", text: "Пока пусто. Набери звёзды всех трёх цветов — и первый замок откроется." }));
   } else {
     var g = E("div", { class: "scr-princesses" });
     st.princesses.forEach(function (p, i) {
@@ -471,8 +447,7 @@ function scrCastle() {
     U.audio.play("fanfare");
     U.fx.confetti();
     just.forEach(function (c) {
-      toast("Замок спасён: " + c.name + "! " +
-        (c._item ? "Награда: " + U.rewards.itemName(c._item) + "!" : "Все украшения уже твои!"));
+      toast("Замок спасён: " + c.name + "!");
     });
     if (U.achievements) U.achievements.track();
     updateHud();
@@ -484,11 +459,12 @@ function scrParents() {
   var acc = s.moves ? Math.round(s.safe / s.moves * 100) : 0;
   var w = E("div", { class: "scr-parents" });
   w.appendChild(E("h2", { text: "Уголок родителей" }));
-  w.appendChild(E("p", { class: "scr-lead", text: "Тренажёр тренирует не правила, а привычку: выбрал → проверил → пошёл. Подсказка в начале каждой задачи заблокирована и открывается после первого зевка: красные кольца — клетки под боем огров, зелёные — под защитой своих. До первой ошибки ребёнок смотрит на доску сам, поэтому привычка проверять вырастает из опыта, а не из принуждения." }));
+  w.appendChild(E("p", { class: "scr-lead", text: "Тренажёр тренирует не правила, а привычку: выбрал → проверил → пошёл. Подсказка в начале каждой задачи заблокирована и открывается после первой ошибки. Ресурса здоровья нет: ребёнок ошибается сколько нужно и учится. Звёзды трёх цветов копятся за задачи каждого типа; замок открывается при наборе всех трёх. Сундук с предметом — каждые несколько задач." }));
   var tbl = E("div", { class: "scr-stats" });
   [["Ходов", s.moves], ["Безопасных", s.safe], ["Зевков", s.blunders],
    ["Точность", acc + "%"], ["Подсказок", s.hint], ["Взятий", s.captures],
-   ["Съедено огров", st.eaten], ["Звёзд", st.stars],
+   ["Съедено огров", st.eaten], ["Звёзд", totalStars()],
+   ["Сундуков", st.chests], ["Замков", st.castlesDone],
    ["Принцесс", st.princesses.length], ["Время", util.fmtTime(s.timeSec)],
    ["Сессий", s.sessions]].forEach(function (r) {
     var cell = E("div", { class: "scr-stat" });
@@ -521,7 +497,6 @@ function scrParents() {
   return { el: w };
 }
 
-/* ---------- Обёртка для экранов со своим API ---------- */
 function wrapApi(fn) {
   var host = E("div", { class: "scr-host" });
   var api = fn(host);
@@ -583,13 +558,7 @@ function init(root) {
   buildShell();
   U.game.setHooks({
     solved: function () { updateHud(); gameMood("joy", true); },
-    blunder: function () { updateHud(); gameMood("sad", true); },
-    mission: function () {
-      updateHud();
-      gameMood("joy");
-      if (gameHeroApi) gameHeroApi.refresh();
-      toast("Принцесса спасена!");
-    }
+    blunder: function () { updateHud(); gameMood("sad", true); }
   });
   U.achievements.setOnUnlock(function (a) {
     toast("Награда: " + a.title + (a.tierName ? " — " + a.tierName + "!" : "!"));
