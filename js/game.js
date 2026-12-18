@@ -1,16 +1,14 @@
 /* ============================================================
-   game.js — игровой цикл (блок F). Владелец игрового экрана.
-   Блок F:
-   • Ребёнок за оба цвета случайно, не больше двух подряд одним
-     цветом (история в памяти сессии). Доска перевёрнута при чёрных.
-   • Треугольник хода в карточке левой колонки вместо сердечек.
-     Сердечек/здоровья нет: попытки бесконечные, без стресс-эффектов.
-   • Одна кнопка «Следующая задача» вместо «Ещё раз»/«Заново».
-   • Приём хода по оценке перебора (modes.classify по task.scores).
-   • Звезда цвета задачи (эксперт — цвета спрятанного типа).
-   • Тропа до сундука: TRAIL_LENGTH задач → сундук → предмет.
-   • Многоходовые: продолжение от реального хода (gen.nextStep).
-   • Журнал расстановок: запись позиции и позиций шагов.
+   game.js — игровой цикл (блок F, правка бага 0.4.9).
+   Исправлено: после показа наказания (взятия огром) и после
+   «не цель» доска ВСЕГДА возвращается к исходной позиции задачи
+   (resetRitual перерисовывает task.pos), поэтому съеденная фигура
+   не «пропадает», клики совпадают с правилами, и задачу можно
+   спокойно пробовать снова. Во время показа наказания доска
+   неактивна.
+   Остальное — как в 0.4.8: обе стороны, треугольник, одна кнопка,
+   приём по оценке, цветные звёзды, тропа до сундука, многоходовые,
+   журнал расстановок.
    ============================================================ */
 (function () {
 "use strict";
@@ -83,7 +81,7 @@ function syncHint() {
   els.hintNote.style.display = kittyOpen ? "none" : "";
 }
 
-/* ---------- Цвет задачи: не больше двух подряд ---------- */
+/* ---------- Цвет задачи ---------- */
 function pickColor() {
   var n = colorHist.length;
   if (n >= 2 && colorHist[n - 1] === colorHist[n - 2]) return C.opponent(colorHist[n - 1]);
@@ -131,12 +129,15 @@ function start(mode, level, seed) {
   }
   syncNext();
 }
+/* Возврат ритуала И перерисовка исходной позиции задачи:
+   картинка всегда совпадает с логикой. */
 function resetRitual() {
   phase = "idle"; selected = -1;
   kittyShown = false;
   board.clearGhost(); board.clearLines(); board.threats(null);
   board.setMoves([]); board.select(-1); board.mark({});
   board.last(null);
+  if (task) board.render(task.pos);
   board.setInteractive(true);
   syncHint(); syncNext();
 }
@@ -250,7 +251,6 @@ function advanceStep(st) {
   task.hint = st.good[0] ? { piece: st.good[0].from, square: st.good[0].to } : null;
   map = C.attackMap(task.pos);
   if (U.fenlog) U.fenlog.add(C.toFen(task.pos));
-  board.render(task.pos);
   resetRitual();
   if (st.reply) {
     board.lines(st.reply.to, [st.reply.from], []);
@@ -283,7 +283,6 @@ function notGoal(msg) {
   else say(msg || "Хорошо, но найдём лучше.");
   if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.piece });
   later(function () {
-    board.render(task.pos);
     resetRitual();
     if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
   }, 800);
@@ -317,18 +316,20 @@ function blunder(e, m) {
         done: function () {
           board.render(punishPos);
           board.last({ from: pm.from, to: pm.to });
-          resetRitual();
-          mood("idle");
-          if (justUnlocked) say("Подсказка открыта! Нажми — увидишь угрозы и защиту.");
-          else say("Ничего! Попробуй другой ход.");
-          if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
+          /* Показали наказание — возвращаем исходную позицию задачи. */
+          later(function () {
+            resetRitual();
+            mood("idle");
+            if (justUnlocked) say("Подсказка открыта! Нажми — увидишь угрозы и защиту.");
+            else say("Ничего! Попробуй другой ход.");
+            if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
+          }, 900);
         }
       });
     }, 520);
   } else {
     say("Огр чуть не съел фигуру! Проверь защиту.");
     later(function () {
-      board.render(task.pos);
       resetRitual();
       mood("idle");
       if (justUnlocked) say("Подсказка открыта! Нажми — увидишь угрозы и защиту.");
@@ -338,7 +339,7 @@ function blunder(e, m) {
   }
 }
 
-/* ---------- Сундук (тропа до сундука) ---------- */
+/* ---------- Сундук ---------- */
 function chestArt() {
   var art = S("svg", { class: "chest-art", viewBox: "0 0 120 96" });
   var body = S("g");
