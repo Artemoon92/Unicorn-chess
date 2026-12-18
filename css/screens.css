@@ -1,6 +1,6 @@
 /* ============================================================
    screens.css — экранная специфика и маскот. Шестой стиль.
-   Настроения героя, оформление титула/обучения/замка/родителей,
+   Настроения героя, оформление титула/замка/родителей,
    HUD-панели, входная анимация экранов.
 
    Изменения 0.4.0 (Э3):
@@ -24,6 +24,11 @@
    • Башенка-декор из панели кота убрана: рамки должны совпадать.
    • Узкое окно: панели уменьшаются согласованно, значок огра
      остаётся компактным.
+
+   Блок D (четвёртая правка):
+   • Обучение убрано из проекта: секция стилей .scr-learn и
+     правило .scr-learnrow в узком окне удалены. Каркас обучения
+     в layout.css убирается следующей правкой.
    ============================================================ */
 
 /* ---------- Герой: настроения и жизнь ---------- */
@@ -254,24 +259,6 @@
 .scr-pcard{background:linear-gradient(180deg,var(--panel),var(--cream))}
 .scr-princesses{align-items:start}
 
-/* ---------- Обучение ---------- */
-.scr-learn h2{color:var(--lav-deep)}
-.scr-learnrow{
-  background:var(--panel);
-  border:var(--stroke) solid var(--lav-soft);
-  border-radius:var(--r-panel);
-  padding:14px 16px;
-  box-shadow:var(--shadow-panel);
-}
-.scr-learn-pic{
-  background:var(--cream);
-  border:var(--stroke-hair) solid var(--lav-soft);
-  border-radius:var(--r-chip);
-}
-.scr-learntext{flex:1 1 auto}
-.scr-learnstep{font-size:var(--fs-h2);font-weight:700;color:var(--lav-deep)}
-.scr-learndesc{color:var(--text-soft)}
-
 /* ---------- Родителям ---------- */
 .scr-parents h2,.scr-parents h3{color:var(--lav-deep)}
 .scr-note{font-size:var(--fs-hint);color:var(--text-soft);max-width:760px}
@@ -284,7 +271,6 @@
   .game-hero .wrd-svg{height:104px}
 }
 @media (max-width:560px){
-  .scr-learnrow{padding:12px}
   .scr-title h1{font-size:24px}
   .game-hero{width:104px;height:118px}
   .game-hero .wrd-svg{height:90px}
