@@ -2,41 +2,13 @@
    screens.css — экранная специфика и маскот. Шестой стиль.
    Настроения героя, оформление титула/замка/родителей,
    HUD-панели, входная анимация экранов.
-
-   Изменения 0.4.0 (Э3):
-   • Экран наград: шапка со счётчиком «получено N из 36»,
-     фильтр по уровню, подпись уровня, рамки карточек по уровню.
-   • Уровень читается не только цветом: верхняя полоса карточки,
-     подпись словом и точки на бейдже (рисунок в achievements.js).
-   • Золото тихо поблёскивает тенью карточки — без фильтров
-     размытия и без конфликта с анимацией transform бейджа.
-
-   Блок A (вторая правка):
-   • Панель огра и его реакции: хохот, злость, усмешка — короткие
-     CSS-анимации по data-mood. В покое огр НЕПОДВИЖЕН.
-   • Подмигивание кота: лёгкий наклон головы на время команды.
-   • Компактный значок огра для узкого окна.
-
-   Перекомпоновка (третья правка):
-   • Панели кота и огра одинаковые: одна рамка, один фон, один
-     размер 168×190, одна «земля» внизу; модели одной высоты
-     150 px. Огр не растягивается во всю колонку.
-   • Башенка-декор из панели кота убрана: рамки должны совпадать.
-   • Узкое окно: панели уменьшаются согласованно, значок огра
-     остаётся компактным.
-
-   Блок D (четвёртая правка):
-   • Обучение убрано из проекта: секция стилей .scr-learn и
-     правило .scr-learnrow в узком окне удалены.
-
-   Блок D (пятая правка):
-   • Прогресс-бар тропы: дорожка в лавандовой подложке, золотое
-     заполнение по шагам, тихие деления; подпись рядом.
-   • Карта замков: полотно в рамке сцены, на узком окне —
-     горизонтальная прокрутка в палитре игры, чтобы подписи
-     регионов и цены оставались читаемыми.
-   • Плашки счётчиков замков и звёзд; «подпрыгивание» только что
-     спасённых замков (map-pop), уважает «меньше движения».
+   Блок F:
+   • Карточка треугольника хода (.game-turn) в общей группе
+     с тропой: та же белая пилюля, что была у сердечек.
+   • Четвёртая тропа (эксперт) — золотая полоса сверху.
+   • HUD: три счётчика звёзд по цветам (.scr-stars-hud /
+     .scr-star-chip) вместо одной звезды.
+   • Карта замков: плашки трёх цветов (.scr-castle-chip.star-*).
    ============================================================ */
 
 /* ---------- Герой: настроения и жизнь ---------- */
@@ -71,12 +43,7 @@
 .wrd-wings{animation:wrd-flap 3.4s var(--ease) infinite;transform-box:fill-box;transform-origin:center}
 @keyframes wrd-flap{50%{transform:scaleY(.9)}}
 
-/* ---------- Огр и кот: одинаковые панели ----------
-   Одна рамка, один фон, один размер, одна «земля». Модели
-   рисуются одной высотой, стоят на «земле» внизу панели.
-   Покой огра — полная неподвижность; реакции короткие,
-   проигрываются один раз на команду и заканчиваются сами.
-   Инлайн-transform на эти узлы не назначаем: движением владеет CSS. */
+/* ---------- Огр и кот: одинаковые панели ---------- */
 .game-ogre,
 .game-hero{
   position:relative;
@@ -132,7 +99,6 @@
   65%{transform:rotate(2deg)}
 }
 
-/* Компактный значок: та же голова без тельца, маленькая панель. */
 .game-ogre.compact{
   width:84px;
   height:84px;
@@ -157,8 +123,9 @@
 }
 .scr-title-hero{width:200px}
 
-/* ---------- HUD игры ---------- */
-.game-hearts,.game-trail{
+/* ---------- HUD игры ----------
+   Блок F: карточка треугольника хода — та же пилюля, что тропа. */
+.game-hearts,.game-trail,.game-turn{
   background:var(--panel);
   border:var(--stroke) solid var(--lav-soft);
   border-radius:var(--r-chip);
@@ -167,11 +134,30 @@
 }
 .game-controls .btn{flex:0 1 auto}
 
+/* Блок F: три счётчика звёзд по цветам в шапке. */
+.scr-stars-hud{display:flex;gap:6px;align-items:center}
+.scr-star-chip{
+  padding:6px 12px;
+  font-weight:700;
+  font-size:var(--fs-body);
+  color:var(--ink);
+  background:var(--panel);
+  border:var(--stroke-hair) solid var(--lav-soft);
+  border-radius:var(--r-btn);
+  box-shadow:var(--shadow-panel);
+  white-space:nowrap;
+}
+.scr-star-chip::before{content:"★ "}
+.scr-star-chip[data-color="red"]{background:#FF5A5F;color:#fff;border-color:var(--ink)}
+.scr-star-chip[data-color="blue"]{background:#4C8DFF;color:#fff;border-color:var(--ink)}
+.scr-star-chip[data-color="green"]{background:#3DC96F;color:#fff;border-color:var(--ink)}
+
 /* ---------- Режимы ---------- */
 .scr-modes h2{color:var(--lav-deep)}
 .scr-mode:nth-child(1){border-top:8px solid var(--lav)}
 .scr-mode:nth-child(2){border-top:8px solid var(--turq)}
 .scr-mode:nth-child(3){border-top:8px solid var(--rose)}
+.scr-mode:nth-child(4){border-top:8px solid var(--gold)}
 .scr-trailbar{
   background:var(--panel);
   border:var(--stroke) solid var(--lav-soft);
@@ -179,7 +165,6 @@
   padding:10px 14px;
   box-shadow:var(--shadow-panel);
 }
-/* Прогресс-бар тропы: дорожка, золотое заполнение, деления. */
 .trail-track{
   position:relative;
   flex:1 1 auto;
@@ -267,7 +252,6 @@
 .ach-card.done{box-shadow:0 6px 0 rgba(58,46,85,.10)}
 .ach-card.done .ach-count{color:var(--text-soft);font-weight:400}
 
-/* Уровень: полоса сверху + подпись + рамка. Цвет не единственный признак. */
 .ach-card.tier-bronze{border-top:8px solid #C98A4B;border-color:#C98A4B}
 .ach-card.tier-bronze .ach-tier{color:#8C5A2B}
 .ach-card.tier-silver{border-top:8px solid #C6D0E0;border-color:#A9B6CC}
@@ -286,9 +270,7 @@
   50%{box-shadow:0 6px 0 rgba(239,169,59,.30),0 0 0 3px rgba(255,209,102,.32)}
 }
 
-/* ---------- Замок: карта регионов и счётчики ----------
-   На узком окне карта прокручивается горизонтально в палитре
-   игры: подписи регионов и цены остаются читаемыми. */
+/* ---------- Замок: карта регионов и счётчики ---------- */
 .scr-castle{
   overflow-x:auto;
   scrollbar-width:thin;
@@ -329,9 +311,12 @@
   white-space:nowrap;
 }
 .scr-castle-chip.gold{background:var(--gold);border-color:var(--ink)}
+/* Блок F: плашки трёх цветов звёзд на карте замков. */
+.scr-castle-chip.star-red{background:#FF5A5F;color:#fff;border-color:var(--ink)}
+.scr-castle-chip.star-blue{background:#4C8DFF;color:#fff;border-color:var(--ink)}
+.scr-castle-chip.star-green{background:#3DC96F;color:#fff;border-color:var(--ink)}
 .scr-pcard{background:linear-gradient(180deg,var(--panel),var(--cream))}
 .scr-princesses{align-items:start;min-width:680px}
-/* Только что спасённые замки «подпрыгивают» один раз. */
 .map-castle{transform-box:fill-box;transform-origin:50% 100%}
 .map-pop{animation:map-pop .7s var(--ease)}
 @keyframes map-pop{
@@ -350,6 +335,7 @@
   .scr-title-hero{width:160px}
   .game-hero{width:120px;height:136px}
   .game-hero .wrd-svg{height:104px}
+  .scr-star-chip{font-size:11px;padding:4px 8px}
 }
 @media (max-width:560px){
   .scr-title h1{font-size:24px}
