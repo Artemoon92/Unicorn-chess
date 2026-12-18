@@ -1,15 +1,15 @@
 /* ============================================================
-   gen.js — генерация задач (блок F, правка 0.4.3).
+   gen.js — генерация задач (блок F, правка 0.4.4).
    Исправлено:
-   • «Щит»: эталон оценки = лучший ход, СПАСАЮЩИЙ висящую фигуру;
-     приём и подсказка — только среди спасающих ходов. Отступления
-     коня больше не бракуются, подсказка не указывает на посторонний
-     ход (король в угол), который фигуру не спасает.
-   • Дешёвый отсев позиций без темы ДО дорогого перебора (щит: ровно
-     одна висящая; охота: есть даровое взятие; развитие: есть ход
-     развития) — генерация заметно быстрее.
-   • Больше попыток для щита и разнообразнее запасной банк.
-   Остальное — как в 0.4.2.
+   • Охота считается ПО ЦЕННОСТИ дарового взятия, без дорогого
+     перебора: принимается самое дорогое даровое взятие и равные
+     ему по ценности; подсказка указывает на него. Взятие пешки
+     ферзём больше не бракуется, ладья предпочитается слону.
+   • Порог «близких ходов» смягчён до одного (было два) — задачи
+     реже сваливаются в запасной банк и генерируются быстрее.
+   • Аварийный вариант берёт лучший ход перебора, а не случайные
+     первые ходы — подсказка всегда осмысленная.
+   Остальное — как в 0.4.3 (щит по спасающим ходам, дешёвый отсев).
    ============================================================ */
 (function () {
 "use strict";
@@ -28,6 +28,11 @@ function rankOf(i) { return C.rankOf(i); }
 function isRim(i) { var f = fileOf(i); return f === 0 || f === N - 1; }
 function isCenterFile(i) { var f = fileOf(i); return f >= 2 && f <= 5; }
 function forward(m, s) { return (rankOf(m.to) - rankOf(m.from)) * dir(s) > 0; }
+function victimValue(pos, m) {
+  var sq = m.ep ? C.idx(fileOf(m.to), rankOf(m.from)) : m.to;
+  var p = pos.b[sq];
+  return p ? (CFG.PIECE_VALUE[p.t] || 0) : 0;
+}
 
 function legalPos(pos) {
   if (C.kingSq(pos, U_) < 0 || C.kingSq(pos, O_) < 0) return false;
@@ -57,19 +62,33 @@ function resolvesHang(pos, m, map, hang) {
   return hang.every(function (h) { return e.hanging.indexOf(h) < 0; });
 }
 
-/* ---------- Приём: 2–3 близких хода + явная ловушка ---------- */
+/* ---------- Приём ---------- */
 function acceptance(pos, mode, side, depth) {
   var map = C.attackMap(pos);
   var ms0 = C.legalMoves(pos, side);
   if (!ms0.length) return null;
+
+  /* Охота: статически по ценности дарового взятия, без перебора. */
+  if (mode === "hunt") {
+    var free = [], traps = [];
+    ms0.forEach(function (m) {
+      var e = C.evaluateMove(pos, m, map);
+      if (m.capture && !e.victimGuarded) free.push({ m: m, v: victimValue(pos, m) });
+      if (m.capture && e.victimGuarded) traps.push(m);
+      else if (e.hanging.length) traps.push(m);
+    });
+    if (!free.length || !traps.length) return null;
+    var bestV = 0;
+    free.forEach(function (f) { if (f.v > bestV) bestV = f.v; });
+    var good = free.filter(function (f) { return f.v >= bestV - CFG.SEARCH_MARGIN; })
+                   .map(function (f) { return f.m; });
+    if (!good.length) return null;
+    return { good: good, traps: traps, map: map, scores: [], best: bestV };
+  }
+
   /* Дешёвый отсев без темы до перебора. */
   if (mode === "shield") {
     if (hangingSquares(pos, map, side).length !== 1) return null;
-  } else if (mode === "hunt") {
-    var freeCap = ms0.some(function (m) {
-      return m.capture && !C.evaluateMove(pos, m, map).victimGuarded;
-    });
-    if (!freeCap) return null;
   } else {
     if (!ms0.some(function (m) { return isDevMove(pos, m, side); })) return null;
   }
@@ -79,13 +98,13 @@ function acceptance(pos, mode, side, depth) {
   if (mode === "shield") {
     var hang = hangingSquares(pos, map, side);
     var res = scores.filter(function (s) { return resolvesHang(pos, s.move, map, hang); });
-    if (res.length < 2) return null;
+    if (!res.length) return null;
     best = res[0].score;
     good = res.filter(function (s) { return s.score >= best - CFG.SEARCH_MARGIN; })
               .map(function (s) { return s.move; });
     traps = scores.filter(function (s) { return s.score <= best - DROP; })
                   .map(function (s) { return s.move; });
-    if (good.length < 2 || !traps.length) return null;
+    if (!good.length || !traps.length) return null;
   } else {
     best = scores[0].score;
     scores.forEach(function (s) {
@@ -94,7 +113,7 @@ function acceptance(pos, mode, side, depth) {
       if (s.score <= best - DROP) {
         var e = C.evaluateMove(pos, m, map);
         if (m.capture && !e.victimGuarded) traps.push(m);
-        else if (mode === "develop") {
+        else {
           var p = pos.b[m.from];
           var weak = (p.t === "P" && (isRim(m.from) || fileOf(m.from) === 1 || fileOf(m.from) === 6)) ||
                      (p.t === "N" && isRim(m.to));
@@ -102,12 +121,8 @@ function acceptance(pos, mode, side, depth) {
         }
       }
     });
-    if (good.length < 2 || !traps.length) return null;
-    if (mode === "develop") {
-      if (!good.some(function (m) { return isDevMove(pos, m, side); })) return null;
-    } else if (mode === "hunt") {
-      if (!good.some(function (m) { return m.capture; })) return null;
-    }
+    if (!good.length || !traps.length) return null;
+    if (!good.some(function (m) { return isDevMove(pos, m, side); })) return null;
   }
   return { good: good, traps: traps, map: map, scores: scores, best: best };
 }
@@ -235,14 +250,20 @@ function journalTask(mode, level, seed, side) {
   return null;
 }
 
+/* Аварийный вариант: лучший ход перебора, а не случайные первые. */
 function emergency(mode, level, seed, side) {
   var fen = side === O_ ? mirrorFen(CERTIFIED[mode][0]) : CERTIFIED[mode][0];
   var pos = C.fromStr(fen);
   var map = C.attackMap(pos);
   var acc = acceptance(pos, mode, side, 2);
   if (!acc) {
-    var ms = C.legalMoves(pos, side);
-    acc = { good: ms.slice(0, 2), traps: [], map: map, scores: [], best: 0 };
+    var sc = U.engine.scoreMoves(pos, side, 2);
+    if (sc.length) {
+      acc = { good: [sc[0].move], traps: [], map: map, scores: sc, best: sc[0].score };
+    } else {
+      var ms = C.legalMoves(pos, side);
+      acc = { good: ms.slice(0, 1), traps: [], map: map, scores: [], best: 0 };
+    }
   }
   return finish(pos, mode, level, seed, side, acc, "middlegame");
 }
