@@ -14,7 +14,13 @@
      дают звёзды, а редкость приходит с вех.
    • Жёсткая привязка «достижение → конкретный предмет» убрана:
      её заменяет редкость.
-============================================================ */
+
+   Блок D (третья правка):
+   • grantCastle(): награда за спасение замка на карте — особое
+     украшение, а если особые кончились — редкое. Звёзд НЕ
+     добавляет: замок их тратит, а не зарабатывает. Дубли
+     исключены тем же пулом ещё не открытых предметов.
+   ============================================================ */
 (function () {
   "use strict";
   window.U = window.U || {};
@@ -97,6 +103,16 @@
     return it;
   }
 
+  /* Награда за спасение замка на карте: особое, иначе редкое.
+     Звёзд не добавляет — замок их тратит. null — всё уже своё. */
+  function grantCastle() {
+    var pool = poolBy(["special"]);
+    if (!pool.length) pool = poolBy(["rare"]);
+    var it = pick(pool);
+    if (it) unlock(it.id);
+    return it;
+  }
+
   /* Сводка для уголка родителей / экрана достижений. */
   function summary() {
     var st = U.save.state;
@@ -113,6 +129,7 @@
   U.rewards = {
     grantChest: grantChest,
     grantSpecial: grantSpecial,
+    grantCastle: grantCastle,
     unlock: unlock,
     isUnlocked: isUnlocked,
     chestPool: chestPool,
