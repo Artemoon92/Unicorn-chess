@@ -1,23 +1,37 @@
 /* ============================================================
-   engine.js — мост к vendored js-chess-engine v1.0.3 (UMD).
-   Подключается после chess.js и vendor/js-chess-engine.js,
-   до gen.js. Движок — ассистент/оракул: розыгрыш партий,
-   тихий ответ огра, дифф-тесты. НЕ авторитет легальности:
-   каждый ход движка сверяется с нашим chess.legalMoves;
-   при расхождении или ошибке — null, генератор откатывается
-   на свою эвристику. Без DOM, таймеров и звука; синхронно.
-   API v1 сверен с реальным dist-файлом: конструктор Game(FEN),
-   moves() → карта ходов, aiMove(level) → {FROM:TO}, уровни 0–4,
-   exportFEN/exportJson (setFen/getFen/status в v1 НЕТ).
-   Math.random движка подменяется сидовым rng ТОЛЬКО на время
-   вызова (try/finally) — иначе ломается «Ещё раз».
-   Рабочий бюджет генерации — уровни 1–2.
+   engine.js — мост к vendored js-chess-engine v1.0.3 (UMD)
+   плюс СОБСТВЕННЫЙ перебор (блок F). Подключается после
+   chess.js и vendor/js-chess-engine.js, до gen.js.
+
+   Мост (как раньше): движок-ассистент/оракул для розыгрыша и
+   дифф-тестов. НЕ авторитет легальности: каждый ход сверяется с
+   нашим chess.legalMoves; при расхождении — null.
+
+   Блок F: свой перебор negamax + альфа-бета + досчёт взятий
+   (quiescence), работает БЕЗ библиотеки. Оценка в пешках:
+   материал + мелкие поправки за центр/развитие. Мат/пат ловятся
+   по отсутствию легальных ходов. Досчёт взятий убирает «эффект
+   горизонта»: даровая фигура, которую отберут в размене, больше
+   не считается даровой.
+
+   Новое API:
+     evaluate(pos, side)          — статическая оценка, в пешках.
+     scoreMoves(pos, side, depth) — все ходы стороны с оценкой
+                                    после перебора, по убыванию.
+     bestSearch(pos, depth)       — лучший ход {move, score}.
+     quietBest(pos, depth)        — лучший тихий ход (для ответа
+                                    огра во 2-м шаге охоты).
+     playMove(pos, rng)           — ход розыгрыша с вариативностью
+                                    (иногда случайный, иногда слабо).
+   depth по умолчанию = CFG.SEARCH_DEPTH; генератор может звать
+   с меньшей глубиной для скорости проверки.
    ============================================================ */
 (function () {
 "use strict";
 window.U = window.U || {};
-var C = U.chess, util = U.util;
+var C = U.chess, util = U.util, CFG = U.config;
 var LIB_NAME = "js-chess-engine";
+var U_ = CFG.SIDE_U, O_ = CFG.SIDE_O;
 
 function lib() { return window[LIB_NAME] || null; }
 
@@ -47,10 +61,6 @@ function fromSq(s) {
   return C.inB(f, r) ? C.idx(f, r) : -1;
 }
 
-/* ---------- Партия движка из нашей позиции ----------
-   Конструктор v1 принимает FEN. Контроль: доска и очередь в
-   exportFEN обязаны совпасть с нашими — иначе оракулу нельзя
-   доверять, возвращаем null. */
 function makeGame(pos) {
   if (!available()) return null;
   var L = lib();
@@ -66,7 +76,6 @@ function makeGame(pos) {
   return g;
 }
 
-/* ---------- Сидовая подмена Math.random на время вызова ---------- */
 function seeded(rng, fn) {
   if (!rng) return fn();
   var orig = Math.random;
@@ -80,7 +89,6 @@ function clampLevel(level) {
   return util.clamp(n, 0, 4);
 }
 
-/* Ответ aiMove: объект вида {E2: 'E4'} → наши индексы. */
 function parseReply(rep) {
   if (!rep || typeof rep !== "object") return null;
   var keys = Object.keys(rep);
@@ -91,7 +99,6 @@ function parseReply(rep) {
   return { from: from, to: to };
 }
 
-/* Сверка с НАШИМИ правилами: движок не авторитет легальности. */
 function ourMove(pos, ft) {
   if (!ft) return null;
   var ms = C.legalMoves(pos, pos.turn);
@@ -101,8 +108,6 @@ function ourMove(pos, ft) {
   return null;
 }
 
-/* ---------- Лучший ход движка (наш объект хода с флагами) ----------
-   На мате/пате движок бросает ошибку — ловим и возвращаем null. */
 function bestMove(pos, level, rng) {
   var g = makeGame(pos);
   if (!g || typeof g.aiMove !== "function") return null;
@@ -114,17 +119,11 @@ function bestMove(pos, level, rng) {
   return ourMove(pos, parseReply(rep));
 }
 
-/* ---------- Лучший ТИХИЙ ход движка ----------
-   Библиотека отдаёт только один лучший ход. Если он тихий —
-   берём его; если взятие — null: тихий ответ огра подбирает
-   gen своим перебором (как в 0.2.1), позиция не искажается. */
 function quietMove(pos, level, rng) {
   var m = bestMove(pos, level, rng);
   return m && !m.capture ? m : null;
 }
 
-/* ---------- Легальные ходы движка (для дифф-тестов) ----------
-   moves() без аргумента в v1 → карта {FROM: [TO, ...]}. */
 function moves(pos) {
   var g = makeGame(pos);
   if (!g || typeof g.moves !== "function") return null;
@@ -144,9 +143,6 @@ function moves(pos) {
   return out;
 }
 
-/* ---------- Статус глазами движка (для дифф-тестов) ----------
-   v1: exportJson даёт check/checkMate/isFinished; отдельного
-   поля пата нет — пат = игра окончена, но не мат. */
 function status(pos) {
   var g = makeGame(pos);
   if (!g || typeof g.exportJson !== "function") return null;
@@ -161,9 +157,133 @@ function status(pos) {
   } catch (err) { return null; }
 }
 
+/* ============================================================
+   Блок F: собственный перебор.
+   ============================================================ */
+var MATE = 1000, INF = 1e9;
+
+function val(t) { return CFG.PIECE_VALUE[t] || 0; }
+function victimVal(pos, m) {
+  if (m.ep) return val("P");
+  var p = pos.b[m.to];
+  return p ? val(p.t) : 0;
+}
+/* Порядок ходов: взятия первыми (дорогая жертва — дешёвый атакующий). */
+function orderMoves(pos, ms) {
+  function key(m) {
+    var mover = pos.b[m.from];
+    return (m.capture ? 10 * victimVal(pos, m) - val(mover ? mover.t : "P") : 0) + (m.promo ? 9 : 0);
+  }
+  ms.sort(function (a, b) { return key(b) - key(a); });
+  return ms;
+}
+
+/* Статическая оценка в пешках, со стороны side. */
+function staticEval(pos, side) {
+  var s = 0;
+  for (var i = 0; i < pos.b.length; i++) {
+    var p = pos.b[i];
+    if (!p) continue;
+    var v = val(p.t);
+    var f = C.fileOf(i), r = C.rankOf(i);
+    if (p.t === "N" || p.t === "B") {
+      if (f >= 2 && f <= 5) v += 0.1;
+      if (r >= 2 && r <= 5) v += 0.1;
+      var home = p.s === U_ ? 7 : 0;
+      if (r !== home) v += 0.1;
+    } else if (p.t === "P") {
+      if (r >= 2 && r <= 5) v += 0.05;
+    }
+    s += (p.s === side) ? v : -v;
+  }
+  return s;
+}
+
+/* Досчёт взятий до «тихой» позиции: убирает эффект горизонта. */
+function quiesce(pos, alpha, beta, qd) {
+  var side = pos.turn;
+  var stand = staticEval(pos, side);
+  if (stand >= beta) return stand;
+  if (stand > alpha) alpha = stand;
+  if (qd <= 0) return alpha;
+  var ms = C.legalMoves(pos, side).filter(function (m) { return m.capture; });
+  orderMoves(pos, ms);
+  var best = stand;
+  for (var i = 0; i < ms.length; i++) {
+    var m = ms[i];
+    /* отсечение по дельте: заведомо не дотянет до alpha */
+    if (stand + victimVal(pos, m) + 1 < alpha) continue;
+    var sc = -quiesce(C.applyMove(pos, m), -beta, -alpha, qd - 1);
+    if (sc > best) best = sc;
+    if (best > alpha) alpha = best;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+
+function negamax(pos, depth, alpha, beta, ply) {
+  var side = pos.turn;
+  var ms = C.legalMoves(pos, side);
+  if (!ms.length) return C.inCheck(pos, side) ? -(MATE - ply) : 0;
+  if (depth <= 0) return quiesce(pos, alpha, beta, 8);
+  orderMoves(pos, ms);
+  var best = -INF;
+  for (var i = 0; i < ms.length; i++) {
+    var sc = -negamax(C.applyMove(pos, ms[i]), depth - 1, -beta, -alpha, ply + 1);
+    if (sc > best) best = sc;
+    if (best > alpha) alpha = best;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+
+/* Все ходы стороны (side === pos.turn) с оценкой после перебора. */
+function scoreMoves(pos, side, depth) {
+  depth = depth == null ? CFG.SEARCH_DEPTH : depth;
+  var ms = C.legalMoves(pos, side);
+  var out = [];
+  for (var i = 0; i < ms.length; i++) {
+    var m = ms[i];
+    var sc = -negamax(C.applyMove(pos, m), depth - 1, -INF, INF, 1);
+    out.push({ move: m, score: sc });
+  }
+  out.sort(function (a, b) { return b.score - a.score; });
+  return out;
+}
+
+function bestSearch(pos, depth) {
+  var s = scoreMoves(pos, pos.turn, depth);
+  return s.length ? s[0] : null;
+}
+
+function quietBest(pos, depth) {
+  var s = scoreMoves(pos, pos.turn, depth);
+  for (var i = 0; i < s.length; i++) if (!s[i].move.capture) return s[i];
+  return null;
+}
+
+/* Ход розыгрыша с вариативностью: иногда случайный, иногда слабо. */
+function playMove(pos, rng) {
+  var s = scoreMoves(pos, pos.turn, 2);
+  if (!s.length) return null;
+  function rnd() { return rng ? rng.next() : Math.random(); }
+  var r = rnd();
+  if (r < CFG.OGRE_VAR_WEAK) {
+    var k = Math.max(1, Math.floor(s.length / 3));
+    return s[s.length - 1 - Math.floor(rnd() * k)].move;
+  }
+  if (r < CFG.OGRE_VAR_WEAK + CFG.OGRE_VAR_RANDOM) {
+    return s[Math.floor(rnd() * s.length)].move;
+  }
+  var top = s.filter(function (x) { return x.score >= s[0].score - 0.1; });
+  return top[Math.floor(rnd() * top.length)].move;
+}
+
 U.engine = {
   available: available, info: info,
   bestMove: bestMove, quietMove: quietMove,
-  moves: moves, status: status
+  moves: moves, status: status,
+  evaluate: staticEval, scoreMoves: scoreMoves,
+  bestSearch: bestSearch, quietBest: quietBest, playMove: playMove
 };
 })();
