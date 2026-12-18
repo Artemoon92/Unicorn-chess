@@ -1,65 +1,16 @@
 /* ============================================================
-   game.js — игровой цикл (§4–§9). Одиннадцатый <script>.
-   Владелец игрового экрана: доска + HUD + сундук.
-   Ход делается сразу по клику на клетку или перетаскиванием —
-   подтверждения хода нет. Оценка через modes.classify,
-   наказание, миссия/награда.
-   Подсказка: карта угроз и защит по всей доске; в начале
-   каждой задачи заблокирована, открывается после первого зевка.
-   Охота может быть в два хода: тропа и звезда — за всю задачу.
-   Искомые фигуры не подсвечиваются: ребёнок ищет их сам.
-
-   Изменения 0.4.1 (Э1):
-   • stats.lupa → stats.hint, streaks.noLupa → streaks.noHint.
-   • stats.safeCaps — взятия без размена (жертва без защиты,
-     нашу фигуру после взятия не бьют), считается на стоящем ходе.
-   • stats.firstTry и streaks.calmTasks — задача без единой ошибки
-     и серия таких задач; середина двухходовой охоты не в счёт.
-
-   Изменения 0.4.2 (Э2):
-   • Награда рисуется в рамке СВОЕГО предмета (wardrobe.decoViewBox)
-     с отступом: раньше общее окно 20 0 160 200 прижимало шляпу
-     к верху овала, а плащ и крылья вываливались за него.
-   • Повторный сундук сбрасывает переход без обратного проигрывания.
-   • В подписи награды — редкость (редкое/особое).
-
-   Блок A (третья правка):
-   • Колонка огра и компактный значок на узком окне: matchMedia
-     900 px, подписка нативная (постоянная), снимается в destroy.
-     В покое огр неподвижен.
-   • Кнопка «Подсказка» с замком и подписью «откроется после
-     первой ошибки»; замок и подпись уходят при открытии.
-   • Настроение кота — один путь: mood() через героя, которого
-     передаёт screens (setHeroApi).
-   • Реакции огра только после хода ребёнка: злость на верный ход,
-     хохот на зевок, усмешка на «не цель»; возврат в покой по
-     таймеру из общего списка, старт задачи гасит реакцию.
-   • Звуки огра ogreLaugh/ogreGrowl/ogreSmirk (audio.js).
-   • Тайминги 520/1500/800/900/900/700 не менялись — они шага B.
-
-   Перекомпоновка (четвёртая правка):
-   • Левая колонка сверху вниз: огр, под ним «Ещё раз», «Заново»
-     и подсказка с подписью, затем сердечки и тропа, в самом низу
-     кот. Огр у верхних горизонталей, кот у нижних.
-   • Доска в центре; правой колонки нет.
-   • Плашка контекста и строка состояния уезжают в шапку через
-     U.screens.placeGameHud; пока экран не обновлён — живут
-     в центральной колонке как раньше.
-
-   Правки вида (пятая правка):
-   • Подпись дебюта переписана: «Дебют: развивай фигуры,
-     захватывай центр».
-
-   Блок B (шестая правка):
-   • Плавный ход временной копией за 180 мс (220 мс при взятии).
-   • Оливковые метки последнего хода на двух клетках.
-   • Ответ огра в наказании и втором шаге охоты тоже анимируется.
-   • Метки гасятся при старте, рестарте и переходе шага.
-
-   Блок D (седьмая правка):
-   • Вместе со звездой за задачу растёт счётчик «всего заработано
-     звёзд»: трата звёзд на замки не откатывает достижение
-     «звездочёт». Остальной цикл не тронут.
+   game.js — игровой цикл (блок F). Владелец игрового экрана.
+   Блок F:
+   • Ребёнок за оба цвета случайно, не больше двух подряд одним
+     цветом (история в памяти сессии). Доска перевёрнута при чёрных.
+   • Треугольник хода в карточке левой колонки вместо сердечек.
+     Сердечек/здоровья нет: попытки бесконечные, без стресс-эффектов.
+   • Одна кнопка «Следующая задача» вместо «Ещё раз»/«Заново».
+   • Приём хода по оценке перебора (modes.classify по task.scores).
+   • Звезда цвета задачи (эксперт — цвета спрятанного типа).
+   • Тропа до сундука: TRAIL_LENGTH задач → сундук → предмет.
+   • Многоходовые: продолжение от реального хода (gen.nextStep).
+   • Журнал расстановок: запись позиции и позиций шагов.
    ============================================================ */
 (function () {
 "use strict";
@@ -72,19 +23,18 @@ var START = {
   hunt: "Найди незащищённую фигуру огра и забери!",
   shield: "Найди свою фигуру под боем — защити или отступи!"
 };
+var EXPERT_START = "Оглянись: что здесь надо сделать?";
+
 var root = null, board = null, els = {};
 var task = null, map = null, selected = -1;
-var phase = "idle", hearts = CFG.HEARTS_PER_TASK, errors = 0;
-/* Подсказка: открыта ли (после первого зевка в задаче),
-   показана ли карта сейчас, пользовались ли ей в этой задаче. */
+var phase = "idle", errors = 0;
 var kittyOpen = false, kittyShown = false, kitUsed = false;
 var timers = [];
-var hooks = { solved: null, blunder: null, mission: null };
-/* Один путь настроения: героя передаёт screens через setHeroApi. */
+var hooks = { solved: null, blunder: null };
 var heroApi = null, heroTimer = 0;
-/* Огр: реакции только по событиям хода, возврат в покой по таймеру. */
 var ogreApi = null, ogreTimer = 0;
 var mql = null, mqlFn = null;
+var colorHist = [];
 
 function later(fn, ms) { var id = setTimeout(fn, ms); timers.push(id); return id; }
 function clearTimers() { timers.forEach(clearTimeout); timers.length = 0; }
@@ -108,30 +58,36 @@ function syncCompact() {
   if (ogreApi) ogreApi.setCompact(on);
   els.ogre.classList.toggle("compact", on);
 }
+function syncNext() { if (els.next) els.next.disabled = (phase !== "idle"); }
 
 /* ---------- HUD ---------- */
-function renderHearts() {
-  els.hearts.textContent = "";
-  for (var i = 0; i < CFG.HEARTS_PER_TASK; i++) {
-    els.hearts.appendChild(E("span", { class: "heart" + (i < hearts ? "" : " off"), text: "♥" }));
-  }
-}
 function renderTrail() {
   var t = U.save.state.trail;
   els.trail.textContent = "";
   for (var i = 0; i < CFG.TRAIL_LENGTH; i++) {
     els.trail.appendChild(E("span", { class: "trail-step" + (i < t ? " done" : "") }));
   }
-  els.trail.appendChild(E("span", { class: "trail-tower", text: "🏰" }));
+  els.trail.appendChild(E("span", { class: "trail-tower", text: "🎁" }));
 }
 function renderCtx() {
-  var m = U.modes.get(task.mode);
-  els.ctx.textContent = (m ? m.kid : task.mode) + " · уровень " + task.level;
+  var label = task.expert ? "Эксперт" : U.modes.get(task.mode).kid;
+  els.ctx.textContent = label + " · уровень " + task.level;
+}
+function renderTurn() {
+  els.turn.dataset.side = task.side;
+  els.turn.title = task.side === U_ ? "ход белых" : "ход чёрных";
 }
 function syncHint() {
   els.hintBtn.disabled = !kittyOpen;
   els.hintLock.style.display = kittyOpen ? "none" : "";
   els.hintNote.style.display = kittyOpen ? "none" : "";
+}
+
+/* ---------- Цвет задачи: не больше двух подряд ---------- */
+function pickColor() {
+  var n = colorHist.length;
+  if (n >= 2 && colorHist[n - 1] === colorHist[n - 2]) return C.opponent(colorHist[n - 1]);
+  return Math.random() < 0.5 ? U_ : O_;
 }
 
 /* ---------- Задача ---------- */
@@ -140,33 +96,40 @@ function start(mode, level, seed) {
   if (ogreApi) ogreApi.setMood("idle");
   ogreTimer = 0;
   mode = mode || U.save.state.currentMode;
-  level = level || U.save.state.modes[mode].level;
+  level = level || (U.save.state.modes[mode] || { level: 1 }).level;
   seed = seed == null ? util.randSeed() : seed;
-  task = U.gen.makeTask(mode, level, seed);
-  /* Защита плана охоты: ответ огра не должен есть фигуру ребёнка. */
-  if (task.steps) {
-    if (task.steps.length > 1 && task.steps[1].reply && task.steps[1].reply.capture) {
-      task.steps = [task.steps[0]];
-    }
-    task.stepIndex = 0;
-  }
+  var side = pickColor();
+  var base = mode;
+  if (mode === "expert") base = U.modes.pickBase(util.rng(seed));
+  task = U.gen.makeTask(base, level, seed, side);
+  task.mode = mode;
+  task.expert = (mode === "expert");
+  task.baseMode = base;
+  colorHist.push(side);
+  if (colorHist.length > 2) colorHist.shift();
   map = C.attackMap(task.pos);
-  hearts = CFG.HEARTS_PER_TASK; errors = 0;
+  errors = 0;
   kittyOpen = false; kitUsed = false;
   U.save.update(function (s) { s.currentMode = mode; });
+  board.setSide(task.side);
+  board.flip(task.side === O_);
+  if (U.fenlog) U.fenlog.add(C.toFen(task.pos));
   resetRitual();
   board.render(task.pos);
   board.last(null);
-  renderHearts(); renderTrail(); renderCtx();
+  renderTrail(); renderCtx(); renderTurn();
   mood("idle");
-  if (C.inCheck(task.pos, U_)) {
+  if (C.inCheck(task.pos, task.side)) {
     say("Шах! Защити короля.");
-    board.mark({ target: C.kingSq(task.pos, U_) });
-  } else if (mode === "hunt" && task.steps && task.steps.length > 1) {
-    say("Охота в два хода: забери первую добычу!");
+    board.mark({ target: C.kingSq(task.pos, task.side) });
+  } else if (task.expert) {
+    say(EXPERT_START);
+  } else if (base === "hunt" && task.stepsTarget > 1) {
+    say("Охота в несколько ходов: забери первую добычу!");
   } else {
-    say(START[mode] || START.develop);
+    say(START[base] || START.develop);
   }
+  syncNext();
 }
 function resetRitual() {
   phase = "idle"; selected = -1;
@@ -175,16 +138,14 @@ function resetRitual() {
   board.setMoves([]); board.select(-1); board.mark({});
   board.last(null);
   board.setInteractive(true);
-  syncHint();
+  syncHint(); syncNext();
 }
 
-/* ---------- Ввод доски ----------
-   Клик по своей фигуре — выбор и кружки ходов.
-   Клик по кружку — ход выполняется сразу. */
+/* ---------- Ввод доски ---------- */
 function onCell(i) {
   if (phase === "anim" || phase === "reward" || !task) return;
   var p = task.pos.b[i];
-  if (p && p.s === U_) { selectPiece(i); return; }
+  if (p && p.s === task.side) { selectPiece(i); return; }
   if (selected >= 0) {
     var m = C.legalFrom(task.pos, selected).filter(function (x) { return x.to === i; })[0];
     if (m) { doMove(m); return; }
@@ -198,9 +159,7 @@ function selectPiece(i) {
   say("Куда пойдёт?");
 }
 
-/* ---------- Подсказка ----------
-   Карта угроз и защит по всей доске. Заблокирована в начале
-   задачи, открывается первым зевком; повторное нажатие прячет. */
+/* ---------- Подсказка ---------- */
 function kitty() {
   if (!kittyOpen || !task || phase === "anim" || phase === "reward") return;
   if (kittyShown) {
@@ -218,24 +177,16 @@ function kitty() {
 }
 
 /* ---------- Ход ---------- */
-function cellCenter(i) {
-  var grid = els.boardWrap.querySelector(".brd-grid") || els.boardWrap;
-  var rect = grid.getBoundingClientRect();
-  var cw = rect.width / 8, ch = rect.height / 8;
-  return [rect.left + (C.fileOf(i) + .5) * cw, rect.top + (C.rankOf(i) + .5) * ch];
-}
+function cellCenter(i) { return board.centerClient(i); }
 function doMove(m) {
   var e = C.evaluateMove(task.pos, m, map);
   var verdict = U.modes.classify(task, m, e);
-  phase = "anim";
+  phase = "anim"; syncNext();
   board.setInteractive(false);
   board.clearLines();
   var piece = task.pos.b[m.from];
   U.audio.play(m.capture ? "capture" : "move");
   U.save.update(function (s) { s.stats.moves++; });
-  
-  /* Блок B: плавный ход временной копией; при взятии в момент удара
-     играет крошки, затем перерисовка и метки последнего хода. */
   board.animate(m, piece, m.capture, {
     impact: function () {
       if (m.capture) U.fx.sparks.apply(null, cellCenter(m.to));
@@ -249,55 +200,56 @@ function doMove(m) {
     }
   });
 }
+
+function starColor() { return CFG.STAR_COLOR[task.baseMode || task.mode] || "red"; }
+
 function solved(e, m) {
-  var mid = task.steps && task.stepIndex < task.steps.length - 1;
+  var mid = task.stepIndex < task.stepsTarget - 1;
   ogreReact("angry", 700, "ogreGrowl");
   U.save.update(function (s) {
     s.stats.safe++; s.streaks.clean++;
     if (!kitUsed) s.streaks.noHint++; else s.streaks.noHint = 0;
     if (m.capture) {
       s.eaten++; s.stats.captures++;
-      /* Взятие без размена: жертва без защиты, и нашу фигуру
-         на новой клетке не бьют. */
       if (!e.victimGuarded && !e.moverAttacked) s.stats.safeCaps++;
     }
+    var md = s.modes[task.mode];
+    md.solved++;
+    md.level = util.clamp(1 + Math.floor(md.solved / CFG.LEVEL_TASKS), 1, CFG.LEVELS_PER_MODE);
     if (!mid) {
-      s.stars++;
-      s.starsEarned++;
-      s.modes[task.mode].solved++;
+      s.stars[starColor()]++;
       s.trail = util.clamp(s.trail + CFG.STEP_SOLVED, CFG.TRAIL_MIN, CFG.TRAIL_LENGTH);
-      /* Задача целиком без ошибок — и «с первой попытки»,
-         и серия спокойных задач. Ошибка в задаче серию рвёт. */
       if (errors === 0) { s.stats.firstTry++; s.streaks.calmTasks++; }
       else s.streaks.calmTasks = 0;
     }
   });
   if (U.achievements) U.achievements.track();
   if (mid) {
-    mood("joy", true);
-    U.audio.play("sparkle");
-    say("Есть первая добыча! Огр отвечает…");
-    later(advanceStep, 900);
-    return;
+    var st = U.gen.nextStep(task.pos, task.baseMode, task.side, task.level, m);
+    if (st) {
+      mood("joy", true);
+      U.audio.play("sparkle");
+      say("Есть первая добыча! Огр отвечает…");
+      later(function () { advanceStep(st); }, 900);
+      return;
+    }
   }
   if (hooks.solved) hooks.solved(task, e);
   mood("joy", true);
   U.audio.play("step");
-  renderTrail();
-  say("Верно! Шаг к башне.");
-  if (U.save.state.trail >= CFG.TRAIL_LENGTH) return later(mission, 700);
-  later(function () { start(task.mode, task.level, null); }, 900);
+  renderTrail(); renderCtx();
+  say("Верно! Шаг к сундуку.");
+  if (U.save.state.trail >= CFG.TRAIL_LENGTH) return later(showChest, 700);
+  later(function () { start(task.mode, U.save.state.modes[task.mode].level, null); }, 900);
 }
-/* Второй ход двухходовой охоты: тихий ответ огра уже посчитан
-   генератором; показываем его стрелкой и открываем вторую добычу.
-   Блок B: ответ огра анимируется временной копией. */
-function advanceStep() {
+
+function advanceStep(st) {
   task.stepIndex++;
-  var st = task.steps[task.stepIndex];
   task.pos = st.pos; task.good = st.good; task.traps = st.traps;
-  task.map = st.map;
+  task.map = st.map; task.scores = st.scores; task.best = st.best;
   task.hint = st.good[0] ? { piece: st.good[0].from, square: st.good[0].to } : null;
   map = C.attackMap(task.pos);
+  if (U.fenlog) U.fenlog.add(C.toFen(task.pos));
   board.render(task.pos);
   resetRitual();
   if (st.reply) {
@@ -312,21 +264,23 @@ function advanceStep() {
         board.last({ from: st.reply.from, to: st.reply.to });
         U.audio.play("back");
         mood("idle");
-        say("Огр ответил. Теперь забери вторую фигуру!");
+        say("Огр ответил. Продолжай!");
       }
     });
   } else {
     U.audio.play("back");
     mood("idle");
-    say("Огр ответил. Теперь забери вторую фигуру!");
+    say("Огр ответил. Продолжай!");
   }
 }
+
 function notGoal(msg) {
   errors++;
   ogreReact("smirk", 600, "ogreSmirk");
   U.audio.play("hint");
   mood("idle");
-  say(msg || "Хорошо, но найдём лучше.");
+  if (task.expert) say("Это задача: " + U.modes.get(task.baseMode).kid + ". " + (msg || ""));
+  else say(msg || "Хорошо, но найдём лучше.");
   if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.piece });
   later(function () {
     board.render(task.pos);
@@ -334,8 +288,9 @@ function notGoal(msg) {
     if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
   }, 800);
 }
+
 function blunder(e, m) {
-  hearts--; errors++;
+  errors++;
   var justUnlocked = false;
   if (!kittyOpen) { kittyOpen = true; justUnlocked = true; }
   syncHint();
@@ -343,22 +298,17 @@ function blunder(e, m) {
   U.save.update(function (s) {
     s.stats.blunders++; s.streaks.clean = 0; s.streaks.noHint = 0;
     s.modes[task.mode].blunders++;
-    s.trail = util.clamp(s.trail + CFG.STEP_BLUNDER, CFG.TRAIL_MIN, CFG.TRAIL_LENGTH);
   });
   if (hooks.blunder) hooks.blunder(task, e);
-  renderHearts(); renderTrail();
+  renderTrail();
   mood("sad", true);
-  U.audio.play("heart");
-  U.fx.heartBreak.apply(null, cellCenter(m.to));
-  U.fx.shake(els.boardWrap, 6, 320);
   var pm = U.gen.punishMove(e.pos, e);
   if (pm) {
     board.lines(pm.to, [pm.from], []);
-    say("Огр с " + C.sqName(pm.from) + " съел фигуру!");
+    say("Огр с " + C.sqName(pm.from) + " съел фигуру. Посмотри, почему так вышло.");
     later(function () {
       var punishPos = C.applyMove(e.pos, pm);
       var ogrePiece = e.pos.b[pm.from];
-      /* Блок B: ответ огра анимируется временной копией. */
       board.animate(pm, ogrePiece, pm.capture, {
         impact: function () {
           U.audio.play("chomp");
@@ -367,16 +317,10 @@ function blunder(e, m) {
         done: function () {
           board.render(punishPos);
           board.last({ from: pm.from, to: pm.to });
-          var softRestart = hearts <= 0;
-          if (softRestart) {
-            hearts = CFG.HEARTS_PER_TASK;
-            renderHearts();
-          }
           resetRitual();
           mood("idle");
-          if (softRestart && justUnlocked) say("Начнём сначала. Подсказка открыта — нажми её!");
-          else if (justUnlocked) say("Подсказка открыта! Нажми — увидишь угрозы и защиту.");
-          else if (softRestart) say("Ничего! Попробуем снова.");
+          if (justUnlocked) say("Подсказка открыта! Нажми — увидишь угрозы и защиту.");
+          else say("Ничего! Попробуй другой ход.");
           if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
         }
       });
@@ -384,23 +328,17 @@ function blunder(e, m) {
   } else {
     say("Огр чуть не съел фигуру! Проверь защиту.");
     later(function () {
-      var softRestart = hearts <= 0;
-      if (softRestart) {
-        hearts = CFG.HEARTS_PER_TASK;
-        renderHearts();
-      }
       board.render(task.pos);
       resetRitual();
       mood("idle");
-      if (softRestart && justUnlocked) say("Начнём сначала. Подсказка открыта — нажми её!");
-      else if (justUnlocked) say("Подсказка открыта! Нажми — увидишь угрозы и защиту.");
-      else if (softRestart) say("Ничего! Попробуем снова.");
+      if (justUnlocked) say("Подсказка открыта! Нажми — увидишь угрозы и защиту.");
+      else say("Ничего! Попробуй другой ход.");
       if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
     }, 1500);
   }
 }
 
-/* ---------- Сундук ---------- */
+/* ---------- Сундук (тропа до сундука) ---------- */
 function chestArt() {
   var art = S("svg", { class: "chest-art", viewBox: "0 0 120 96" });
   var body = S("g");
@@ -416,9 +354,6 @@ function chestArt() {
   els.chestLid = lid;
   return art;
 }
-/* Рамка предмета с отступом: награда стоит по центру овала
-   и не касается его края. Окно берём у гардероба — оно знает,
-   где предмет лежит на герое. */
 function paddedViewBox(id, k) {
   var p = String(U.wardrobe.decoViewBox(id)).split(/\s+/).map(Number);
   if (p.length !== 4 || p.some(function (n) { return !isFinite(n); })) return "0 0 200 210";
@@ -435,7 +370,6 @@ function showItem(item) {
   });
   svg.appendChild(U.wardrobe.decoGroup(item.id, 0));
   els.chestItem.appendChild(svg);
-  /* Сброс без обратного проигрывания при повторном сундуке. */
   els.chestItem.style.transition = "none";
   els.chestItem.style.opacity = "0";
   els.chestItem.style.transform = "scale(.2)";
@@ -448,29 +382,21 @@ function showItem(item) {
     U.fx.starFlash(r.left + r.width / 2, r.top + r.height / 2);
   }, 260);
 }
-function mission() {
-  phase = "reward";
+function showChest() {
+  phase = "reward"; syncNext();
   U.audio.play("fanfare");
   U.fx.confetti();
-  U.save.update(function (s) {
-    var md = s.modes[task.mode];
-    md.missions++;
-    md.level = util.clamp(md.level + 1, 1, CFG.LEVELS_PER_MODE);
-    s.princesses.push({ v: s.princesses.length % 3, t: Date.now() });
-    s.trail = 0;
-  });
-  if (hooks.mission) hooks.mission(task);
-  if (U.achievements) U.achievements.track();
+  U.save.update(function (s) { s.trail = 0; s.chests = (s.chests || 0) + 1; });
   renderTrail();
   mood("joy");
   els.chestLid.style.transition = "none";
   els.chestLid.style.transform = "none";
   els.chestItem.textContent = "";
   els.chest.classList.remove("hidden");
-  els.chestMsg.textContent = "Принцесса спасена! Открой сундук.";
+  els.chestMsg.textContent = "Сундук! Открой его.";
   els.chestOpen.disabled = false;
   els.chestNext.disabled = true;
-  say("Спасение!");
+  say("Сундук!");
 }
 function openChest() {
   els.chestOpen.disabled = true;
@@ -497,6 +423,10 @@ function nextMission() {
   els.chest.classList.add("hidden");
   start(task.mode, U.save.state.modes[task.mode].level, null);
 }
+function nextTask() {
+  if (!task || phase !== "idle") return;
+  start(task.mode, U.save.state.modes[task.mode].level, null);
+}
 
 /* ---------- Замок подсказки ---------- */
 function lockSvg() {
@@ -506,12 +436,13 @@ function lockSvg() {
   s.appendChild(S("circle", { cx: 10, cy: 13.5, r: 1.6, fill: INK }));
   return s;
 }
+function turnSvg() {
+  var s = S("svg", { class: "turn-tri", viewBox: "0 0 100 90", "aria-hidden": "true" });
+  s.appendChild(S("path", { d: "M50,10 L90,80 L10,80 Z" }));
+  return s;
+}
 
-/* ---------- Монтирование ----------
-   Левая колонка: огр сверху, под ним кнопки и подсказка,
-   затем сердечки и тропа, кот в самом низу. Доска в центре.
-   Плашка контекста и строка состояния уезжают в шапку через
-   экран; пока экран не обновлён — живут в центральной колонке. */
+/* ---------- Монтирование ---------- */
 function mount(container) {
   if (root) return api;
   root = E("div", { class: "game" });
@@ -519,8 +450,7 @@ function mount(container) {
   els.ogre = E("div", { class: "game-ogre" });
   ogreApi = U.characters.mountOgre(els.ogre);
   var controls = E("div", { class: "game-controls" });
-  var again = E("button", { class: "btn", type: "button", text: "Ещё раз" });
-  var restart = E("button", { class: "btn", type: "button", text: "Заново" });
+  els.next = E("button", { class: "btn", type: "button", text: "Следующая задача" });
   var hintbox = E("div", { class: "game-hintbox" });
   els.hintBtn = E("button", { class: "btn game-hint", type: "button", disabled: true });
   els.hintLock = lockSvg();
@@ -529,17 +459,17 @@ function mount(container) {
   els.hintNote = E("div", { class: "game-hintnote", text: "откроется после первой ошибки" });
   hintbox.appendChild(els.hintBtn);
   hintbox.appendChild(els.hintNote);
-  controls.appendChild(again);
-  controls.appendChild(restart);
+  controls.appendChild(els.next);
   controls.appendChild(hintbox);
   var spacer = E("div", { class: "game-side-spacer" });
-  els.hearts = E("div", { class: "game-hearts" });
+  els.turn = E("div", { class: "game-turn", dataset: { side: U_ } });
+  els.turn.appendChild(turnSvg());
   els.trail = E("div", { class: "game-trail" });
   els.hero = E("div", { class: "game-hero", dataset: { mood: "idle" } });
   side.appendChild(els.ogre);
   side.appendChild(controls);
   side.appendChild(spacer);
-  side.appendChild(els.hearts);
+  side.appendChild(els.turn);
   side.appendChild(els.trail);
   side.appendChild(els.hero);
   var center = E("div", { class: "game-center" });
@@ -570,11 +500,9 @@ function mount(container) {
   container.appendChild(root);
   board = U.board.mount(els.boardWrap, { onCell: onCell });
   els.hintBtn.addEventListener("click", kitty);
-  again.addEventListener("click", function () { if (task) start(task.mode, task.level, task.seed); });
-  restart.addEventListener("click", function () { if (task) start(task.mode, task.level, null); });
+  els.next.addEventListener("click", nextTask);
   els.chestOpen.addEventListener("click", openChest);
   els.chestNext.addEventListener("click", nextMission);
-  /* Постоянная подписка на ширину окна — нативно, снимается в destroy. */
   mql = window.matchMedia("(max-width:900px)");
   mqlFn = syncCompact;
   if (mql.addEventListener) mql.addEventListener("change", mqlFn);
@@ -598,10 +526,9 @@ function destroy() {
 }
 var api = {
   mount: mount, start: start, destroy: destroy,
-  again: function () { if (task) start(task.mode, task.level, task.seed); },
   setHooks: function (h) { hooks = h || hooks; },
   setHeroApi: function (a) { heroApi = a; },
-  state: function () { return { phase: phase, hearts: hearts, task: task }; }
+  state: function () { return { phase: phase, task: task, errors: errors }; }
 };
 U.game = api;
 })();
