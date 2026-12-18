@@ -36,24 +36,23 @@
      прежние, стилизация выключенного состояния не меняется.
 
    Блок D (седьмая правка):
-   • Обучение убрано из проекта полностью: функция scrLearn,
-     кнопка «Обучение» в навигации, кнопка «Как играть» на титуле,
-     ветка show("learn") и рисунки learnPic удалены.
+   • Обучение убрано из проекта полностью.
 
    Блок D (восьмая правка):
-   • Статичная рисованная сцена «осада замка» (страховка).
+   • Рисованная сцена «осада замка» (страховка).
 
    Блок D (девятая правка):
-   • Карта троп: прогресс-бар вместо ряда кружков.
-   • Меню «Замок»: большая карта пяти регионов строгого маршрута,
-     цены в звёздах, пунктирный маршрут, автоспасение при входе
-     с видимым праздником (фанфара, конфетти, тост, map-pop).
+   • Прогресс-бар тропы; карта замков пяти регионов строгого
+     маршрута с ценами и автоспасением при входе (праздник виден).
 
    Блок D (десятая правка):
-   • Задник титула — сгенерированная картинка img/siege.jpg
-     (<img class="scr-scene">, пропорции картинки сохраняются).
-     Если файла нет или он не загрузился — тихо подставляется
-     рисованная сцена, титул не остаётся пустым.
+   • Задник титула — сгенерированная картинка img/siege.jpg.
+
+   Блок D (одиннадцатая правка):
+   • Загрузчик картинки перебирает возможные пути и расширения
+     (img/siege.jpg, .jpeg, .png, .JPG, siege.jpg в корне): файл
+     мог лечь под другим именем или отсутствовать локально.
+     Только если ни один не загрузился — рисованная сцена.
    ============================================================ */
 (function () {
 "use strict";
@@ -69,27 +68,17 @@ var winkTimer = 0;
 var toastBox = null;
 var ctxSlot = null, statusSlot = null;
 
-/* ---------- Декоративная сцена (страховка) ----------
-   Рисованная картина «осада замка»: замок с принцессой в окне,
-   стражи-огры у стен, главный огр у ворот с шахматной доской
-   встречает кота-единорога. Используется, если картинка
-   img/siege.jpg не загрузилась. Без анимаций и SVG-фильтров. */
+/* ---------- Декоративная сцена (страховка) ---------- */
 function sceneSvg() {
   var s = S("svg", { class: "scr-scene", viewBox: "0 0 960 220" });
   function a(t, at) { s.appendChild(S(t, at)); }
   function grp(at) { var n = S("g", at); s.appendChild(n); return n; }
   function ga(parent, t, at) { parent.appendChild(S(t, at)); }
-  /* небо и солнце */
   a("rect", { width: 960, height: 220, fill: "#CDBBF7" });
   a("circle", { cx: 110, cy: 56, r: 34, fill: "#FFE9A8", stroke: GOLD, "stroke-width": 5 });
-  /* холмы */
   a("path", { d: "M0,150 Q240,100 480,145 Q720,190 960,140 L960,220 L0,220 Z", fill: "#8FE3D4" });
   a("path", { d: "M0,180 Q300,140 600,178 Q800,200 960,178 L960,220 L0,220 Z", fill: "#63CDBB" });
-  /* золотая тропинка к воротам */
   a("path", { d: "M60,208 C240,196 400,180 560,186", fill: "none", stroke: GOLD, "stroke-width": 14, "stroke-linecap": "round" });
-
-  /* Огр: тельце, голова с ушами, золотые глаза, клыки.
-     board=true — держит перед собой шахматную доску 4×4. */
   function ogre(x, y, k, board) {
     var o = grp({ transform: "translate(" + x + "," + y + ") scale(" + k + ")" });
     ga(o, "ellipse", { cx: 0, cy: 0, rx: 26, ry: 22, fill: "#5A4470", stroke: INK, "stroke-width": 3 });
@@ -117,9 +106,6 @@ function sceneSvg() {
     }
     return o;
   }
-
-  /* Замок: главная башня с конусной крышей и флагом, две
-     боковые башенки, окно с принцессой и ворота внизу. */
   var c = grp({ transform: "translate(660,30)" });
   ga(c, "rect", { x: -94, y: 74, width: 32, height: 116, rx: 4, fill: "#F3E7FF", stroke: INK, "stroke-width": 3 });
   ga(c, "path", { d: "M-102,78 L-78,44 L-54,78 Z", fill: ROSE, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
@@ -129,7 +115,6 @@ function sceneSvg() {
   ga(c, "path", { d: "M-52,48 L0,-12 L52,48 Z", fill: ROSE, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
   ga(c, "path", { d: "M0,-12 L0,-30", stroke: INK, "stroke-width": 3, "stroke-linecap": "round" });
   ga(c, "path", { d: "M0,-30 L22,-23 L0,-16 Z", fill: TURQ, stroke: INK, "stroke-width": 2.5 });
-  /* окно с принцессой: платье, личико, волосы и корона */
   ga(c, "path", { d: "M-15,102 L-15,80 A15,15 0 0 1 15,80 L15,102 Z", fill: LAVD, stroke: INK, "stroke-width": 3 });
   ga(c, "path", { d: "M-9,102 L0,88 L9,102 Z", fill: ROSE, stroke: INK, "stroke-width": 2 });
   ga(c, "circle", { cx: 0, cy: 84, r: 8, fill: "#FFE8D6", stroke: INK, "stroke-width": 2 });
@@ -137,20 +122,33 @@ function sceneSvg() {
   ga(c, "path", { d: "M-5,74 L-3,68 L0,72 L3,68 L5,74 Z", fill: GOLD, stroke: INK, "stroke-width": 1.5 });
   ga(c, "circle", { cx: -3, cy: 84, r: 1.4, fill: INK });
   ga(c, "circle", { cx: 3, cy: 84, r: 1.4, fill: INK });
-  /* ворота */
   ga(c, "path", { d: "M-14,190 L-14,168 A14,14 0 0 1 14,168 L14,190 Z", fill: LAVD, stroke: INK, "stroke-width": 3 });
-
-  /* стражи у стен и главный огр у ворот с доской */
   ogre(540, 168, 0.8, false);
   ogre(790, 168, 0.8, false);
   ogre(430, 158, 1.05, true);
-  /* кот-единорог встречает огра: тельце, хвост, голова с рогом */
   var h = grp({ transform: "translate(300,168)" });
   ga(h, "path", { d: "M18,6 C30,2 34,-8 32,-16", fill: "none", stroke: CREAM, "stroke-width": 7, "stroke-linecap": "round" });
   ga(h, "path", { d: "M24,2 L30,-2 M30,-8 L34,-12", stroke: LAV, "stroke-width": 4, "stroke-linecap": "round" });
   ga(h, "ellipse", { cx: 0, cy: 8, rx: 20, ry: 15, fill: CREAM, stroke: INK, "stroke-width": 3 });
   h.appendChild(catGlyph(0, -14, 14));
   return s;
+}
+/* Задник титула: перебираем возможные пути/расширения картинки,
+   и только если ни один не загрузился — рисованная сцена. */
+function mountScene(host) {
+  var SRC = ["img/siege.jpg", "img/siege.jpeg", "img/siege.png", "img/siege.JPG", "siege.jpg"];
+  var img = E("img", { class: "scr-scene", alt: "Единорого-кот встречает огра с шахматной доской у замка, в окне принцесса" });
+  var i = 0;
+  function tryNext() {
+    if (i >= SRC.length) {
+      if (img.parentNode) img.parentNode.replaceChild(sceneSvg(), img);
+      return;
+    }
+    img.setAttribute("src", SRC[i++]);
+  }
+  img.addEventListener("error", tryNext);
+  tryNext();
+  host.appendChild(img);
 }
 function princessSvg(v) {
   var dresses = [ROSE, TURQ, LAV], hairs = ["#F0A93C", "#7C5FD3", "#F06292"];
@@ -190,13 +188,7 @@ function catGlyph(x, y, r) {
   return g;
 }
 
-/* ---------- Карта замков (блок D) ----------
-   Пять регионов строгого маршрута слева направо. У каждого
-   региона своё небо, земля и замок в своём стиле; пунктирный
-   золотой маршрут соединяет замки. Состояния: спасён (принцесса
-   в окне, плашка «спасён»), следующий (золотой ореол и цена),
-   дальние (приглушены). justIds — только что спасённые при этом
-   входе: их замки «подпрыгивают» классом map-pop. */
+/* ---------- Карта замков (блок D) ---------- */
 function castleMapSvg(justIds) {
   var s = S("svg", { class: "scr-castlemap", viewBox: "0 0 960 420" });
   function ga(parent, t, at) { parent.appendChild(S(t, at)); }
@@ -213,7 +205,6 @@ function castleMapSvg(justIds) {
     winter:   { wall: "#FFFFFF", roof: "#C6D0E0" },
     lava:     { wall: "#5A4470", roof: "#F06292" }
   };
-  /* регионы: небо, земля и мелкие детали */
   CFG.CASTLE_REGIONS.forEach(function (rg, i) {
     var x0 = i * W;
     ga(s, "rect", { x: x0, y: 0, width: W, height: BASE, fill: rg.sky });
@@ -245,12 +236,10 @@ function castleMapSvg(justIds) {
     }
     txt(s, cx, 26, rg.name, 13, INK, .75);
   });
-  /* пунктирный маршрут по замкам */
   ga(s, "path", {
     d: "M96,318 C150,336 234,336 288,318 C342,300 426,300 480,318 C534,336 618,336 672,318 C726,300 810,300 864,318",
     fill: "none", stroke: GOLD, "stroke-width": 5, "stroke-dasharray": "10 8", "stroke-linecap": "round", opacity: .9
   });
-  /* замки, плашки цены и состояния */
   var done = U.save.state.castlesDone;
   CFG.CASTLES.forEach(function (c, i) {
     var rg = CFG.CASTLE_REGIONS[i], st = styles[rg.id];
@@ -259,36 +248,26 @@ function castleMapSvg(justIds) {
     var g = S("g", { class: "map-castle" + (rescued ? " rescued" : "") + (justIds.indexOf(c.id) >= 0 ? " map-pop" : ""), opacity: rescued || next ? 1 : .55 });
     s.appendChild(g);
     if (next) ga(g, "circle", { cx: cx, cy: BASE - 60, r: 74, fill: "none", stroke: GOLD, "stroke-width": 3, "stroke-dasharray": "6 6", opacity: .85 });
-    /* боковые башенки */
     ga(g, "rect", { x: cx - 52, y: BASE - 70, width: 18, height: 70, rx: 3, fill: st.wall, stroke: INK, "stroke-width": 2.5 });
     ga(g, "path", { d: "M" + (cx - 56) + "," + (BASE - 70) + " L" + (cx - 43) + "," + (BASE - 92) + " L" + (cx - 30) + "," + (BASE - 70) + " Z", fill: st.roof, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
     ga(g, "rect", { x: cx + 34, y: BASE - 70, width: 18, height: 70, rx: 3, fill: st.wall, stroke: INK, "stroke-width": 2.5 });
     ga(g, "path", { d: "M" + (cx + 30) + "," + (BASE - 70) + " L" + (cx + 43) + "," + (BASE - 92) + " L" + (cx + 56) + "," + (BASE - 70) + " Z", fill: st.roof, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
-    /* главная башня */
     ga(g, "rect", { x: cx - 34, y: BASE - 96, width: 68, height: 96, rx: 4, fill: st.wall, stroke: INK, "stroke-width": 3 });
     ga(g, "path", { d: "M" + (cx - 44) + "," + (BASE - 96) + " L" + cx + "," + (BASE - 150) + " L" + (cx + 44) + "," + (BASE - 96) + " Z", fill: st.roof, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
     ga(g, "path", { d: "M" + cx + "," + (BASE - 150) + " L" + cx + "," + (BASE - 172), stroke: INK, "stroke-width": 3, "stroke-linecap": "round" });
     ga(g, "path", { d: "M" + cx + "," + (BASE - 172) + " L" + (cx + 20) + "," + (BASE - 165) + " L" + cx + "," + (BASE - 158) + " Z", fill: rescued ? TURQ : rg.accent, stroke: INK, "stroke-width": 2 });
-    /* окно: у спасённого — принцесса, иначе тёмное */
     ga(g, "path", { d: "M" + (cx - 13) + "," + (BASE - 40) + " L" + (cx - 13) + "," + (BASE - 60) + " A13,13 0 0 1 " + (cx + 13) + "," + (BASE - 60) + " L" + (cx + 13) + "," + (BASE - 40) + " Z", fill: LAVD, stroke: INK, "stroke-width": 2.5 });
     if (rescued) {
       ga(g, "path", { d: "M" + (cx - 8) + "," + (BASE - 40) + " L" + cx + "," + (BASE - 52) + " L" + (cx + 8) + "," + (BASE - 40) + " Z", fill: ROSE, stroke: INK, "stroke-width": 1.5 });
       ga(g, "circle", { cx: cx, cy: BASE - 56, r: 6, fill: "#FFE8D6", stroke: INK, "stroke-width": 1.5 });
       ga(g, "path", { d: "M" + (cx - 4) + "," + (BASE - 62) + " L" + (cx - 2) + "," + (BASE - 66) + " L" + cx + "," + (BASE - 63) + " L" + (cx + 2) + "," + (BASE - 66) + " L" + (cx + 4) + "," + (BASE - 62) + " Z", fill: GOLD, stroke: INK, "stroke-width": 1 });
     }
-    /* ворота */
     ga(g, "path", { d: "M" + (cx - 11) + "," + BASE + " L" + (cx - 11) + "," + (BASE - 16) + " A11,11 0 0 1 " + (cx + 11) + "," + (BASE - 16) + " L" + (cx + 11) + "," + BASE + " Z", fill: LAVD, stroke: INK, "stroke-width": 2.5 });
-    /* плашка цены / спасён */
     ga(g, "rect", { x: cx - 34, y: BASE + 12, width: 68, height: 24, rx: 12, fill: rescued ? "#3DC96F" : (next ? GOLD : "#FFFDF7"), stroke: INK, "stroke-width": 2 });
     txt(g, cx, BASE + 29, rescued ? "спасён" : c.cost + "★", 12, INK);
   });
   return s;
 }
-
-/* Автоспасение при входе на карту: пока звёзд хватает на
-   следующий замок строгого маршрута — списываем цену, спасаем
-   (принцесса + особое украшение). Возвращает список спасённых
-   сейчас, чтобы праздник был виден, а не скрыт. */
 function rescueEligible() {
   var done = [];
   U.save.update(function (s) {
@@ -314,9 +293,7 @@ function toast(text) {
   setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 2600);
 }
 
-/* ---------- Герой рядом с доской ----------
-   Экран монтирует героя один раз и передаёт его игре: дальше
-   настроением командует только U.game.mood (один голос). */
+/* ---------- Герой рядом с доской ---------- */
 function ensureGameHero() {
   if (gameHeroApi || !gameHost) return;
   var slot = gameHost.querySelector(".game-hero");
@@ -329,10 +306,7 @@ function gameMood(m, back) {
   if (U.game && U.game.mood) U.game.mood(m, back);
 }
 
-/* ---------- Подмигивание по таймеру ----------
-   Один повторяющийся таймер на игровой экран. Тикает только в
-   покое: во время хода, реакции огра и сундука фаза не idle,
-   и подмигивание не влезает. Снимается при уходе с экрана. */
+/* ---------- Подмигивание по таймеру ---------- */
 function startWink() {
   stopWink();
   winkTimer = setInterval(function () {
@@ -355,8 +329,6 @@ function updateHud() {
     navBtns[id].classList.toggle("active", id === currentId);
   });
 }
-/* Игра отдаёт сюда плашку контекста и строку состояния:
-   они живут во втором ряду шапки, слева и по центру. */
 function placeGameHud(ctx, status) {
   if (ctxSlot && ctx) ctxSlot.appendChild(ctx);
   if (statusSlot && status) statusSlot.appendChild(status);
@@ -379,8 +351,6 @@ function buildShell() {
     nav.appendChild(b);
   });
   row1.appendChild(nav);
-  /* Кнопка звука — иконкой-эмодзи: начальный знак 🔊, дальше
-     состояние ведёт audio.syncBtn (🔊/🔇). */
   var snd = E("button", { class: "btn scr-sound", type: "button", text: "🔊" });
   row1.appendChild(snd);
   bar.appendChild(row1);
@@ -405,15 +375,7 @@ function buildShell() {
 /* ---------- Экраны ---------- */
 function scrTitle() {
   var w = E("div", { class: "scr-title" });
-  /* Задник — сгенерированная картинка. Если файла нет или он
-     не загрузился (офлайн до коммита) — тихо подставляем
-     рисованную сцену, чтобы титул не остался пустым. */
-  var scene = E("img", { class: "scr-scene", alt: "Единорого-кот встречает огра с шахматной доской у замка, в окне принцесса" });
-  scene.setAttribute("src", "img/siege.jpg");
-  scene.addEventListener("error", function () {
-    if (scene.parentNode) scene.parentNode.replaceChild(sceneSvg(), scene);
-  }, { once: true });
-  w.appendChild(scene);
+  mountScene(w);
   var heroBox = E("div", { class: "scr-title-hero" });
   var hero = U.wardrobe.mountHero(heroBox, "joy");
   w.appendChild(heroBox);
@@ -454,15 +416,11 @@ function scrModes() {
       var hadTask = !!U.game.state().task;
       U.save.update(function (s) { s.currentMode = m.id; });
       show("game");
-      /* Если задачи ещё не было, show("game") уже стартовал её
-         тем же режимом и уровнем — второй makeTask не нужен. */
       if (hadTask) U.game.start(m.id, fresh.level, null);
     });
     grid.appendChild(card);
   });
   w.appendChild(grid);
-  /* Прогресс-бар тропы: дорожка, золотое заполнение по шагам,
-     тихие деления и подпись «до башни N шагов». */
   var left = CFG.TRAIL_LENGTH - st.trail;
   var trail = E("div", { class: "scr-trailbar" });
   var track = E("div", { class: "trail-track" });
@@ -481,7 +439,6 @@ function scrModes() {
 }
 function scrCastle() {
   var st = U.save.state;
-  /* Автоспасение при входе: праздник виден сразу. */
   var just = rescueEligible();
   var justIds = just.map(function (c) { return c.id; });
   var w = E("div", { class: "scr-castle" });
