@@ -31,6 +31,10 @@
    • Мягкая глубина фона: бледные облака SVG через body::before,
      fixed-слой позади контента, не затрагивает существующий
      градиент и не скроллится с игрой.
+
+   Блок D (седьмая правка):
+   • Обучение убрано из проекта: секция каркаса .scr-learn и
+     правила .scr-learnrow/.scr-learn-pic в узком окне удалены.
    ============================================================ */
 
 /* Мягкая глубина фона: бледные лавандовые облака SVG,
@@ -210,12 +214,6 @@ body::before {
 .scr-pcard{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 8px}
 .scr-princess{display:block;width:100px;height:120px}
 
-/* ---------- Обучение ---------- */
-.scr-learn{display:flex;flex-direction:column;gap:14px}
-.scr-learnrow{display:flex;gap:16px;align-items:center}
-.scr-learn-pic{display:block;flex:0 0 240px;width:240px;height:90px}
-.scr-learntext{display:flex;flex-direction:column;gap:4px;min-width:0}
-
 /* ---------- Родителям ---------- */
 .scr-parents{display:flex;flex-direction:column;gap:14px}
 .scr-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:10px}
@@ -293,8 +291,6 @@ body::before {
   .game-hintbox{width:auto}
   .game .game-board{width:100%;max-width:none}
   .wrd{grid-template-columns:1fr}
-  .scr-learnrow{flex-direction:column;align-items:flex-start}
-  .scr-learn-pic{flex:0 0 auto;width:100%;max-width:280px;height:auto}
 }
 @media (max-width:560px){
   .app{padding:0 10px 28px}
