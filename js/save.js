@@ -1,43 +1,19 @@
 /* ============================================================
-   save.js — хранение прогресса (§15). Третий <script>.
-   localStorage + фолбэк в память, схема, дефолты, отложенная
-   запись, сброс. Игровой логики нет: файлы игры меняют
-   состояние через U.save.update(fn).
+   save.js — хранение прогресса (блок F). localStorage + фолбэк
+   в память, схема, дефолты, отложенная запись, сброс.
    Ссылка U.save.state стабильна: load/reset не заменяют объект.
+   Мутации только через U.save.update(fn).
 
-   Изменения 0.4.0 (Э1):
-   • Схема 2. Миграций НЕТ по согласованию: сейв чужой схемы
-     уходит на дефолты, переносится только настройка звука.
-   • Переименования: stats.lupa → stats.hint,
-     streaks.noLupa → streaks.noHint.
-   • ach.tiers — уровень награды по семье: 0..3 (бронза/серебро/золото).
-   • deco.anchors и deco.free — слоты украшений: якорные по одному
-     предмету, свободные с наслоением. Пустой слот — пустая строка,
-     не null: слияние сверяет типы, null со строкой не совпадёт.
-   • streaks.calmTasks — серия задач без ошибок («спокойные лапы»).
-   • stats.firstTry — задачи, решённые с первой попытки.
-   • stats.safeCaps — взятия без размена.
-   • deco.worn оставлен до Э2: его читает текущий гардероб.
-     Источник истины по ношению — слоты; worn уйдёт в Э2.
-
-   Вторая правка (топики):
-   • Слоты больше не зашиваются руками: якорные из CFG.ANCHORS,
-     свободные из CFG.FREE_SLOTS. Раньше в дефолтах стоял mane и
-     не было top — надетый топик стирался при каждой загрузке,
-     а сброс его не снимал.
-   • Чистка при загрузке и сбросе: из unlocked убираются id, которых
-     нет в каталоге (сироты грив), из якорей — чужие слоты и id
-     вне каталога, свободные слоты приводятся к длине из config.
-     Счётчик «Модник» и сводка больше не завышаются.
-
-   Блок D (третья правка):
-   • starsEarned — всего заработано звёзд за всё время: достижения
-     «звездочёт» читают его, а не текущий остаток, поэтому трата
-     звёзд на замки не откатывает награды.
-   • castlesDone — сколько замков спасено на карте (строгий
-     маршрут, 0..CFG.CASTLES.length). Чистка при загрузке и сбросе.
-   • Старый сейв схемы 2 без starsEarned: заработанные берём из
-     текущих звёзд, чтобы прогресс достижений не потерялся.
+   Блок F (схема 3, тестовый слом сейвов разрешён):
+   • stars — объект трёх цветов {red, blue, green}, только копится.
+     Никаких starsEarned/кошелька: сумма цветов и есть «заработано».
+   • chests — счётчик открытых сундуков (тропа до сундука).
+   • modes — четыре тропы (develop/hunt/shield/expert), у каждой
+     level/solved/blunders. Уровень растёт от solved в game.js.
+   • castlesDone — спасённые замки (пороги по трём цветам на карте).
+   • trail — шаги до сундука (TRAIL_LENGTH), зевок не отнимает.
+   • Чужая схема → дефолты, переносится только звук.
+   • Сброс чистит и журнал расстановок (U.fenlog.clear).
    ============================================================ */
 (function () {
   "use strict";
@@ -47,7 +23,7 @@
   var CFG = U.config;
   var KEY = CFG.SAVE_KEY;
   var SCHEMA = CFG.SAVE_SCHEMA;
-  var WRITE_DELAY_MS = 250;         // склейка частых мутаций в одну запись
+  var WRITE_DELAY_MS = 250;
 
   var storageOK = probeStorage();
   var state = defaults();
@@ -56,11 +32,9 @@
   /* ---------- Дефолты ---------- */
 
   function freshMode() {
-    return { level: 1, missions: 0, solved: 0, blunders: 0 };
+    return { level: 1, solved: 0, blunders: 0 };
   }
 
-  /* Прогресс и уровни заводим по семьям из config.ACH_GOALS:
-     список семей может расти — дефолты подхватят сами. */
   function achDefaults() {
     var progress = {}, tiers = {};
     Object.keys(CFG.ACH_GOALS).forEach(function (k) {
@@ -70,8 +44,6 @@
     return { progress: progress, tiers: tiers, unlocked: [] };
   }
 
-  /* Слоты украшений — из config: якорные по одному предмету,
-     свободные по позициям. Пустой слот — пустая строка, не null. */
   function decoDefaults() {
     var anchors = {};
     CFG.ANCHORS.forEach(function (k) { anchors[k] = ""; });
@@ -82,47 +54,43 @@
       free[k] = arr;
     });
     return {
-      unlocked: [],                 // открытые предметы (id)
-      worn: [],                     // старый список ношения, до Э2
+      unlocked: [],
+      worn: [],                     // старый список ношения, мёртв до E
       anchors: anchors,
       free: free
     };
   }
 
   function defaults() {
+    var modes = {};
+    CFG.MODE_IDS.forEach(function (id) { modes[id] = freshMode(); });
     return {
       schema: SCHEMA,
       sound: CFG.SOUND_DEFAULT_ON,
-      stars: 0,
-      starsEarned: 0,               // всего заработано звёзд (для достижений)
-      castlesDone: 0,               // спасено замков на карте (строгий маршрут)
-      eaten: 0,                     // съедено фигур огров
-      trail: 0,                     // текущий шаг тропы (между сессиями)
+      stars: { red: 0, blue: 0, green: 0 },
+      chests: 0,
+      castlesDone: 0,
+      eaten: 0,
+      trail: 0,
       currentMode: CFG.MODE_IDS[0],
-      modes: {
-        develop: freshMode(),
-        hunt: freshMode(),
-        shield: freshMode()
-      },
+      modes: modes,
       streaks: {
-        clean: 0,                   // ходов без зевков подряд
-        noHint: 0,                  // ходов без подсказки подряд
-        calmTasks: 0                // задач без ошибок подряд
+        clean: 0,
+        noHint: 0,
+        calmTasks: 0
       },
       ach: achDefaults(),
       deco: decoDefaults(),
-      princesses: [],               // [{v: вариант 0..2, t: timestamp}]
-      stats: {                      // уголок родителей и достижения
+      princesses: [],
+      stats: {
         moves: 0, safe: 0, blunders: 0, hint: 0,
-        captures: 0,                // все взятия ребёнка
-        safeCaps: 0,                // взятия без размена
-        firstTry: 0,                // задач solved с первой попытки
+        captures: 0, safeCaps: 0, firstTry: 0,
         timeSec: 0, sessions: 0
       }
     };
   }
 
-  /* ---------- Доступность localStorage (file://, приватный режим) ---------- */
+  /* ---------- Доступность localStorage ---------- */
 
   function probeStorage() {
     try {
@@ -131,13 +99,11 @@
       window.localStorage.removeItem(k);
       return true;
     } catch (e) {
-      return false;                 // играем без персиста, не падаем
+      return false;
     }
   }
 
-  /* ---------- Слияние: только известные ключи, типы и числа проверяем ----------
-     Пустой слот — пустая строка: если положить null, строку из сейва
-     слияние не примет (типы не совпадут) и ношение потеряется. */
+  /* ---------- Слияние: только известные ключи и типы ---------- */
 
   function isPlain(v) {
     return v && typeof v === "object" && !Array.isArray(v);
@@ -156,9 +122,7 @@
     });
   }
 
-  /* ---------- Чистка слотов и сирот ----------
-     Каталог мог измениться (гривы → топики): убираем id вне
-     каталога, чужие слоты и приводим длины свободных слотов. */
+  /* ---------- Чистка слотов и сирот ---------- */
   function sanitizeDeco() {
     var d = state.deco;
     var known = {};
@@ -185,21 +149,33 @@
     });
   }
 
-  /* ---------- Чистка карты замков и звёзд ----------
-     castlesDone держим в 0..число замков; starsEarned не меньше
-     текущего остатка (заработанное включает непотраченное). */
-  function sanitizeCastles() {
+  /* ---------- Чистка прогресса ---------- */
+  function sanitizeProgress() {
     var n = CFG.CASTLES.length;
     if (typeof state.castlesDone !== "number" || !isFinite(state.castlesDone)) state.castlesDone = 0;
     state.castlesDone = Math.max(0, Math.min(n, Math.floor(state.castlesDone)));
-    if (typeof state.starsEarned !== "number" || !isFinite(state.starsEarned) || state.starsEarned < 0) state.starsEarned = 0;
-    if (state.starsEarned < state.stars) state.starsEarned = state.stars;
+    if (typeof state.chests !== "number" || !isFinite(state.chests) || state.chests < 0) state.chests = 0;
+    state.chests = Math.floor(state.chests);
+    if (!isPlain(state.stars)) state.stars = { red: 0, blue: 0, green: 0 };
+    ["red", "blue", "green"].forEach(function (k) {
+      var v = state.stars[k];
+      if (typeof v !== "number" || !isFinite(v) || v < 0) state.stars[k] = 0;
+      state.stars[k] = Math.floor(state.stars[k]);
+    });
+    if (typeof state.trail !== "number" || !isFinite(state.trail)) state.trail = 0;
+    state.trail = Math.max(CFG.TRAIL_MIN, Math.min(CFG.TRAIL_LENGTH, Math.floor(state.trail)));
+    CFG.MODE_IDS.forEach(function (id) {
+      if (!isPlain(state.modes[id])) state.modes[id] = freshMode();
+      var m = state.modes[id];
+      if (typeof m.level !== "number" || !isFinite(m.level)) m.level = 1;
+      m.level = Math.max(1, Math.min(CFG.LEVELS_PER_MODE, Math.floor(m.level)));
+      if (typeof m.solved !== "number" || !isFinite(m.solved) || m.solved < 0) m.solved = 0;
+      if (typeof m.blunders !== "number" || !isFinite(m.blunders) || m.blunders < 0) m.blunders = 0;
+    });
+    if (CFG.MODE_IDS.indexOf(state.currentMode) < 0) state.currentMode = CFG.MODE_IDS[0];
   }
 
-  /* ---------- Схема ----------
-     Миграций нет (0.4.0, по согласованию): несовпадение схемы —
-     дефолты. Звук — настройка, а не прогресс, его переносим. */
-
+  /* ---------- Схема: миграций нет, чужая → дефолты + звук ---------- */
   function sameSchema(raw) {
     if (!isPlain(raw)) return null;
     if (raw.schema === SCHEMA) return raw;
@@ -214,19 +190,14 @@
         var raw = window.localStorage.getItem(KEY);
         if (raw) {
           var parsed = sameSchema(JSON.parse(raw));
-          if (parsed) {
-            mergeKnown(state, parsed);
-            /* Старый сейв схемы 2 без новых полей: заработанные
-               звёзды берём из текущих, чтобы «звездочёт» не откатился. */
-            if (!("starsEarned" in parsed)) state.starsEarned = Math.max(state.starsEarned, state.stars);
-          }
+          if (parsed) mergeKnown(state, parsed);
         }
       } catch (e) {
         /* битый сейв → остаёмся на дефолтах */
       }
     }
     sanitizeDeco();
-    sanitizeCastles();
+    sanitizeProgress();
     state.stats.sessions += 1;
     persist();
     return state;
@@ -238,7 +209,7 @@
       window.localStorage.setItem(KEY, JSON.stringify(state));
       return true;
     } catch (e) {
-      storageOK = false;            // квота/сбой → дальше играем в памяти
+      storageOK = false;
       return false;
     }
   }
@@ -254,9 +225,6 @@
     persist();
   }
 
-  /* ---------- Публичное API ---------- */
-
-  // Единственный путь мутаций: update(function(s){ ... }).
   function update(fn) {
     fn(state);
     schedulePersist();
@@ -267,11 +235,11 @@
     return update(function (s) { s.sound = !!on; });
   }
 
-  // Полный сброс (уголок родителей). Объект state тот же.
   function reset() {
     mergeKnown(state, defaults());
     sanitizeDeco();
-    sanitizeCastles();
+    sanitizeProgress();
+    if (U.fenlog) U.fenlog.clear();
     flush();
     return state;
   }
@@ -280,8 +248,6 @@
     return storageOK;
   }
 
-  /* Свои lifecycle-подписки — нативно, не через util.on():
-     util.offAll() при смене экранов не должен снимать flush. */
   window.addEventListener("beforeunload", flush);
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) flush();
