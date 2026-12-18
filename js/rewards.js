@@ -1,33 +1,24 @@
 /* ============================================================
-   rewards.js — сундук и награды (§7). Тринадцатый <script>.
-   Выдача идемпотентна. Мутации только через U.save.update.
+   rewards.js — сундук и награды (блок F). Выдача идемпотентна.
+   Мутации только через U.save.update.
 
-   Изменения 0.4.0 (Э2):
-   • Имена параметрические: семейство + цвет из config.
-     Таблица названий на каждый id больше не нужна.
-   • Гибридная выдача: за спасение — случайное ещё не открытое
-     ОБЫЧНОЕ; на вехах 5/15/30 спасений — редкое или особое.
-     Обычные кончились — идут редкие, потом особые, потом сундук
-     сообщает, что всё уже своё. Дубли исключены.
-   • grantSpecial(achId, tier): редкое/особое только за ЗОЛОТОЙ
-     уровень (tier 3). Пока Э3 не передаёт уровень, достижения
-     дают звёзды, а редкость приходит с вех.
-   • Жёсткая привязка «достижение → конкретный предмет» убрана:
-     её заменяет редкость.
-
-   Блок D (третья правка):
-   • grantCastle(): награда за спасение замка на карте — особое
-     украшение, а если особые кончились — редкое. Звёзд НЕ
-     добавляет: замок их тратит, а не зарабатывает. Дубли
-     исключены тем же пулом ещё не открытых предметов.
+   Блок F:
+   • Сундук: жребий редкости 75/20/5 (обычное/редкое/особое).
+     Случайный ещё не открытый предмет выпавшей редкости; если её
+     не осталось — добор из редкости, где ещё есть предметы.
+     Всегда ровно один новый предмет, без дублей и пустых сундуков.
+     Звёзд сундук НЕ добавляет (звёзды только за задачи).
+   • Юбилеев 5/15/30 нет — нечему пропускаться.
+   • Награды (достижения) дают только бейджи: grantSpecial ничего
+     не выдаёт и не добавляет звёзд (потоп убран).
+   • Замок даёт принцессу и праздник, но НЕ предмет: grantCastle
+     возвращает null.
    ============================================================ */
 (function () {
   "use strict";
   window.U = window.U || {};
   var CFG = U.config;
 
-  var STARS_CHEST = 3;              // бонус за спасение
-  var STARS_ACH = 5;                // бонус за достижение
   var PRINCESS_NAMES = ["Аврора", "Белла", "Селена"];
 
   /* ---------- Имена ---------- */
@@ -58,7 +49,6 @@
     return true;
   }
 
-  /* Пул ещё не открытых предметов заданной редкости. */
   function poolBy(rarities) {
     var un = U.save.state.deco.unlocked;
     return CFG.DECO.filter(function (d) {
@@ -68,61 +58,58 @@
   function pick(list) {
     return list.length ? list[Math.floor(Math.random() * list.length)] : null;
   }
-  function isMilestone(n) { return CFG.DECO_MILESTONES.indexOf(n) >= 0; }
 
-  /* Пул ближайшего сундука: веха — редкое/особое, иначе обычное;
-     дальше по убыванию редкости, пока что-то осталось. */
-  function chestPool() {
-    if (isMilestone(U.save.state.princesses.length)) {
-      var hi = poolBy(["rare", "special"]);
-      if (hi.length) return hi;
-    }
-    var c = poolBy(["common"]);
-    if (c.length) return c;
-    var r = poolBy(["rare"]);
-    if (r.length) return r;
-    return poolBy(["special"]);
+  /* Жребий редкости по шансам из config. */
+  function rollRarity() {
+    var c = CFG.CHEST_RARITY_CHANCE;
+    var r = Math.random();
+    if (r < c.common) return "common";
+    if (r < c.common + c.rare) return "rare";
+    return "special";
   }
 
-  /* Сундук: предмет + звёзды. null — всё уже своё. */
+  /* Пул сундука: выпавшая редкость, иначе добор из остатка. */
+  function chestPool() {
+    var rolled = rollRarity();
+    var order = [rolled, "rare", "special", "common"];
+    for (var i = 0; i < order.length; i++) {
+      var p = poolBy([order[i]]);
+      if (p.length) return p;
+    }
+    return [];
+  }
+
+  /* Сундук: один новый предмет. null — всё уже своё. Звёзд не даёт. */
   function grantChest() {
     var it = pick(chestPool());
     if (it) unlock(it.id);
-    U.save.update(function (s) { s.stars += STARS_CHEST; });
     return it;
   }
 
-  /* Награда за достижение. Золотой уровень — редкое или особое. */
+  /* Награды: только бейджи. Ничего не выдаём и звёзд не добавляем. */
   function grantSpecial(achId, tier) {
-    U.save.update(function (s) { s.stars += STARS_ACH; });
-    if (tier !== 3) return null;
-    var pool = poolBy(["special"]);
-    if (!pool.length) pool = poolBy(["rare"]);
-    var it = pick(pool);
-    if (it) unlock(it.id);
-    return it;
+    return null;
   }
 
-  /* Награда за спасение замка на карте: особое, иначе редкое.
-     Звёзд не добавляет — замок их тратит. null — всё уже своё. */
+  /* Замок: принцесса и праздник на карте; предмета нет. */
   function grantCastle() {
-    var pool = poolBy(["special"]);
-    if (!pool.length) pool = poolBy(["rare"]);
-    var it = pick(pool);
-    if (it) unlock(it.id);
-    return it;
+    return null;
   }
 
-  /* Сводка для уголка родителей / экрана достижений. */
+  function totalStars() {
+    var s = U.save.state.stars || {};
+    return (s.red || 0) + (s.blue || 0) + (s.green || 0);
+  }
+
   function summary() {
     var st = U.save.state;
     return {
-      stars: st.stars,
+      stars: totalStars(),
       eaten: st.eaten,
       princesses: st.princesses.length,
       decoUnlocked: st.deco.unlocked.length,
       decoTotal: CFG.DECO.length,
-      chestLeft: chestPool().length
+      chestLeft: poolBy(["common", "rare", "special"]).length
     };
   }
 
