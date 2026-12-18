@@ -1,10 +1,9 @@
 /* ============================================================
-   screens.js — оболочка и экраны (блок F, правка 0.4.14).
-   Исправлено: rescueEligible больше НЕ пишет поле _item в
-   замороженные объекты CFG.CASTLES (TypeError: object is not
-   extensible, пустой экран «Замок»). Возвращаются простые копии
-   {id, name}; предметы замки не дают, _item не нужен.
-   Остальное — как в 0.4.13.
+   screens.js — оболочка и экраны (блок F, правка 0.4.15).
+   • Меню: «Карта»→«Задачи» (тропы), «Замок»→«Карта» (замки).
+   • Карта замков на 7 регионов: Лесной, Морской, Горный, Снежный,
+     Лавовый, Цветочный, Конфетный; маршрут через все семь.
+   Остальное — как в 0.4.14 (не мутируем замороженный конфиг).
    ============================================================ */
 (function () {
 "use strict";
@@ -147,7 +146,7 @@ function catGlyph(x, y, r) {
   return g;
 }
 
-/* ---------- Карта замков ---------- */
+/* ---------- Карта замков: 7 регионов ---------- */
 function castleMapSvg(justIds) {
   var s = S("svg", { class: "scr-castlemap", viewBox: "0 0 960 420" });
   function ga(parent, t, at) { parent.appendChild(S(t, at)); }
@@ -156,49 +155,67 @@ function castleMapSvg(justIds) {
     t.textContent = str;
     parent.appendChild(t);
   }
-  var W = 192, BASE = 300;
+  var W = 960 / 7, BASE = 300;
   var styles = {
-    summer:   { wall: CREAM,     roof: ROSE },
-    sea:      { wall: "#FFFFFF", roof: TURQ },
-    mountain: { wall: "#F3E7FF", roof: LAV },
-    winter:   { wall: "#FFFFFF", roof: "#C6D0E0" },
-    lava:     { wall: "#5A4470", roof: "#F06292" }
+    forest:   { wall: "#F3FFF4", roof: "#4CAF6D" },
+    sea:      { wall: "#FFFFFF", roof: "#4ECDC4" },
+    mountain: { wall: "#F3E7FF", roof: "#A78BFA" },
+    snow:     { wall: "#FFFFFF", roof: "#C6D0E0" },
+    lava:     { wall: "#5A4470", roof: "#F06292" },
+    flower:   { wall: "#FFF0F5", roof: "#F06292" },
+    candy:    { wall: "#FFFDF7", roof: "#EFA93B" }
   };
   CFG.CASTLE_REGIONS.forEach(function (rg, i) {
     var x0 = i * W;
     ga(s, "rect", { x: x0, y: 0, width: W, height: BASE, fill: rg.sky });
     ga(s, "path", { d: "M" + x0 + "," + BASE + " Q" + (x0 + W / 2) + "," + (BASE - 40) + " " + (x0 + W) + "," + BASE + " L" + (x0 + W) + ",420 L" + x0 + ",420 Z", fill: rg.ground });
     var cx = x0 + W / 2;
-    if (rg.id === "summer") {
-      ga(s, "circle", { cx: x0 + 30, cy: BASE + 30, r: 14, fill: rg.accent });
-      ga(s, "circle", { cx: x0 + W - 30, cy: BASE + 44, r: 18, fill: rg.accent });
-      ga(s, "circle", { cx: x0 + 52, cy: BASE + 60, r: 4, fill: ROSE });
-      ga(s, "circle", { cx: x0 + W - 56, cy: BASE + 70, r: 4, fill: GOLD });
+    if (rg.id === "forest") {
+      ga(s, "path", { d: "M" + (x0 + 22) + "," + (BASE + 52) + " l11,-28 l11,28 Z", fill: rg.accent });
+      ga(s, "rect", { x: x0 + 31, y: BASE + 52, width: 4, height: 10, fill: "#8C5A2B" });
+      ga(s, "path", { d: "M" + (x0 + W - 44) + "," + (BASE + 64) + " l12,-30 l12,30 Z", fill: rg.accent, opacity: .8 });
+      ga(s, "rect", { x: x0 + W - 34, y: BASE + 64, width: 4, height: 10, fill: "#8C5A2B" });
     } else if (rg.id === "sea") {
-      ga(s, "path", { d: "M" + (x0 + 16) + "," + (BASE + 40) + " q16,-10 32,0 q16,10 32,0 q16,-10 32,0 q16,10 32,0", fill: "none", stroke: rg.accent, "stroke-width": 4, "stroke-linecap": "round" });
-      ga(s, "path", { d: "M" + (x0 + 32) + "," + (BASE + 66) + " q16,-10 32,0 q16,10 32,0 q16,-10 32,0", fill: "none", stroke: rg.accent, "stroke-width": 4, "stroke-linecap": "round", opacity: .7 });
+      ga(s, "path", { d: "M" + (x0 + 14) + "," + (BASE + 40) + " q14,-9 28,0 q14,9 28,0 q14,-9 28,0", fill: "none", stroke: rg.accent, "stroke-width": 4, "stroke-linecap": "round" });
+      ga(s, "path", { d: "M" + (x0 + 28) + "," + (BASE + 64) + " q14,-9 28,0 q14,9 28,0", fill: "none", stroke: rg.accent, "stroke-width": 4, "stroke-linecap": "round", opacity: .7 });
     } else if (rg.id === "mountain") {
-      ga(s, "path", { d: "M" + (x0 + 10) + "," + BASE + " L" + (x0 + 60) + "," + (BASE - 90) + " L" + (x0 + 110) + "," + BASE + " Z", fill: rg.accent, opacity: .55 });
-      ga(s, "path", { d: "M" + (x0 + 48) + "," + (BASE - 68) + " L" + (x0 + 60) + "," + (BASE - 90) + " L" + (x0 + 72) + "," + (BASE - 68) + " Z", fill: "#FFFFFF" });
-      ga(s, "path", { d: "M" + (x0 + 90) + "," + BASE + " L" + (x0 + 140) + "," + (BASE - 70) + " L" + (x0 + 186) + "," + BASE + " Z", fill: rg.accent, opacity: .4 });
-    } else if (rg.id === "winter") {
-      [[30, 40], [70, 24], [120, 50], [160, 30], [96, 70]].forEach(function (p) {
+      ga(s, "path", { d: "M" + (x0 + 8) + "," + BASE + " L" + (x0 + 48) + "," + (BASE - 84) + " L" + (x0 + 88) + "," + BASE + " Z", fill: rg.accent, opacity: .55 });
+      ga(s, "path", { d: "M" + (x0 + 38) + "," + (BASE - 64) + " L" + (x0 + 48) + "," + (BASE - 84) + " L" + (x0 + 58) + "," + (BASE - 64) + " Z", fill: "#FFFFFF" });
+      ga(s, "path", { d: "M" + (x0 + 74) + "," + BASE + " L" + (x0 + 112) + "," + (BASE - 64) + " L" + (x0 + 132) + "," + BASE + " Z", fill: rg.accent, opacity: .4 });
+    } else if (rg.id === "snow") {
+      [[26, 36], [60, 22], [100, 44], [118, 28], [80, 60]].forEach(function (p) {
         ga(s, "circle", { cx: x0 + p[0], cy: p[1], r: 3, fill: "#FFFFFF", opacity: .9 });
       });
-      ga(s, "circle", { cx: x0 + 40, cy: BASE + 50, r: 12, fill: "#FFFFFF" });
-      ga(s, "circle", { cx: x0 + W - 44, cy: BASE + 62, r: 16, fill: "#FFFFFF" });
+      ga(s, "circle", { cx: x0 + 34, cy: BASE + 48, r: 12, fill: "#FFFFFF" });
+      ga(s, "circle", { cx: x0 + W - 38, cy: BASE + 60, r: 16, fill: "#FFFFFF" });
+    } else if (rg.id === "lava") {
+      ga(s, "path", { d: "M" + (x0 + 20) + "," + (BASE + 30) + " l18,12 l-10,14 l22,12", fill: "none", stroke: rg.accent, "stroke-width": 4, "stroke-linecap": "round" });
+      ga(s, "path", { d: "M" + (x0 + W - 34) + "," + (BASE + 40) + " l-16,14 l12,16", fill: "none", stroke: rg.accent, "stroke-width": 4, "stroke-linecap": "round" });
+      ga(s, "circle", { cx: x0 + 52, cy: BASE + 68, r: 4, fill: GOLD });
+      ga(s, "circle", { cx: x0 + W - 56, cy: BASE + 78, r: 3, fill: GOLD });
+    } else if (rg.id === "flower") {
+      [[30, BASE + 42], [W - 34, BASE + 60]].forEach(function (p) {
+        var fx = x0 + p[0], fy = p[1];
+        [[0, -8], [8, 0], [0, 8], [-8, 0]].forEach(function (o) {
+          ga(s, "circle", { cx: fx + o[0], cy: fy + o[1], r: 5, fill: rg.accent, opacity: .85 });
+        });
+        ga(s, "circle", { cx: fx, cy: fy, r: 4, fill: GOLD });
+      });
     } else {
-      ga(s, "path", { d: "M" + (x0 + 24) + "," + (BASE + 30) + " l20,14 l-12,16 l24,12", fill: "none", stroke: rg.accent, "stroke-width": 4, "stroke-linecap": "round" });
-      ga(s, "path", { d: "M" + (x0 + W - 40) + "," + (BASE + 40) + " l-18,16 l14,18", fill: "none", stroke: rg.accent, "stroke-width": 4, "stroke-linecap": "round" });
-      ga(s, "circle", { cx: x0 + 60, cy: BASE + 70, r: 4, fill: GOLD });
-      ga(s, "circle", { cx: x0 + W - 64, cy: BASE + 80, r: 3, fill: GOLD });
+      ga(s, "circle", { cx: x0 + 32, cy: BASE + 40, r: 9, fill: rg.accent });
+      ga(s, "path", { d: "M" + (x0 + 32) + "," + (BASE + 49) + " L" + (x0 + 32) + "," + (BASE + 66), stroke: "#FFFDF7", "stroke-width": 3, "stroke-linecap": "round" });
+      ga(s, "circle", { cx: x0 + W - 36, cy: BASE + 56, r: 7, fill: ROSE });
+      ga(s, "path", { d: "M" + (x0 + W - 36) + "," + (BASE + 63) + " L" + (x0 + W - 36) + "," + (BASE + 76), stroke: "#FFFDF7", "stroke-width": 3, "stroke-linecap": "round" });
     }
     txt(s, cx, 26, rg.name, 13, INK, .75);
   });
-  ga(s, "path", {
-    d: "M96,318 C150,336 234,336 288,318 C342,300 426,300 480,318 C534,336 618,336 672,318 C726,300 810,300 864,318",
-    fill: "none", stroke: GOLD, "stroke-width": 5, "stroke-dasharray": "10 8", "stroke-linecap": "round", opacity: .9
-  });
+  var d = "M" + (W / 2) + ",318";
+  for (var i = 1; i < CFG.CASTLES.length; i++) {
+    var prev = (i - 1) * W + W / 2, cur = i * W + W / 2;
+    var mid = (prev + cur) / 2, dy = (i % 2 ? -18 : 18);
+    d += " Q" + mid + "," + (318 + dy) + " " + cur + ",318";
+  }
+  ga(s, "path", { d: d, fill: "none", stroke: GOLD, "stroke-width": 5, "stroke-dasharray": "10 8", "stroke-linecap": "round", opacity: .9 });
   var done = U.save.state.castlesDone;
   CFG.CASTLES.forEach(function (c, i) {
     var rg = CFG.CASTLE_REGIONS[i], st = styles[rg.id];
@@ -206,34 +223,33 @@ function castleMapSvg(justIds) {
     var rescued = i < done, next = i === done;
     var g = S("g", { class: "map-castle" + (rescued ? " rescued" : "") + (justIds.indexOf(c.id) >= 0 ? " map-pop" : ""), opacity: rescued || next ? 1 : .55 });
     s.appendChild(g);
-    if (next) ga(g, "circle", { cx: cx, cy: BASE - 60, r: 74, fill: "none", stroke: GOLD, "stroke-width": 3, "stroke-dasharray": "6 6", opacity: .85 });
-    ga(g, "rect", { x: cx - 52, y: BASE - 70, width: 18, height: 70, rx: 3, fill: st.wall, stroke: INK, "stroke-width": 2.5 });
-    ga(g, "path", { d: "M" + (cx - 56) + "," + (BASE - 70) + " L" + (cx - 43) + "," + (BASE - 92) + " L" + (cx - 30) + "," + (BASE - 70) + " Z", fill: st.roof, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
-    ga(g, "rect", { x: cx + 34, y: BASE - 70, width: 18, height: 70, rx: 3, fill: st.wall, stroke: INK, "stroke-width": 2.5 });
-    ga(g, "path", { d: "M" + (cx + 30) + "," + (BASE - 70) + " L" + (cx + 43) + "," + (BASE - 92) + " L" + (cx + 56) + "," + (BASE - 70) + " Z", fill: st.roof, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
-    ga(g, "rect", { x: cx - 34, y: BASE - 96, width: 68, height: 96, rx: 4, fill: st.wall, stroke: INK, "stroke-width": 3 });
-    ga(g, "path", { d: "M" + (cx - 44) + "," + (BASE - 96) + " L" + cx + "," + (BASE - 150) + " L" + (cx + 44) + "," + (BASE - 96) + " Z", fill: st.roof, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
+    if (next) ga(g, "circle", { cx: cx, cy: BASE - 60, r: 62, fill: "none", stroke: GOLD, "stroke-width": 3, "stroke-dasharray": "6 6", opacity: .85 });
+    ga(g, "rect", { x: cx - 44, y: BASE - 70, width: 15, height: 70, rx: 3, fill: st.wall, stroke: INK, "stroke-width": 2.5 });
+    ga(g, "path", { d: "M" + (cx - 48) + "," + (BASE - 70) + " L" + (cx - 36) + "," + (BASE - 92) + " L" + (cx - 25) + "," + (BASE - 70) + " Z", fill: st.roof, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
+    ga(g, "rect", { x: cx + 29, y: BASE - 70, width: 15, height: 70, rx: 3, fill: st.wall, stroke: INK, "stroke-width": 2.5 });
+    ga(g, "path", { d: "M" + (cx + 25) + "," + (BASE - 70) + " L" + (cx + 36) + "," + (BASE - 92) + " L" + (cx + 48) + "," + (BASE - 70) + " Z", fill: st.roof, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
+    ga(g, "rect", { x: cx - 28, y: BASE - 96, width: 56, height: 96, rx: 4, fill: st.wall, stroke: INK, "stroke-width": 3 });
+    ga(g, "path", { d: "M" + (cx - 37) + "," + (BASE - 96) + " L" + cx + "," + (BASE - 150) + " L" + (cx + 37) + "," + (BASE - 96) + " Z", fill: st.roof, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
     ga(g, "path", { d: "M" + cx + "," + (BASE - 150) + " L" + cx + "," + (BASE - 172), stroke: INK, "stroke-width": 3, "stroke-linecap": "round" });
-    ga(g, "path", { d: "M" + cx + "," + (BASE - 172) + " L" + (cx + 20) + "," + (BASE - 165) + " L" + cx + "," + (BASE - 158) + " Z", fill: rescued ? TURQ : rg.accent, stroke: INK, "stroke-width": 2 });
-    ga(g, "path", { d: "M" + (cx - 13) + "," + (BASE - 40) + " L" + (cx - 13) + "," + (BASE - 60) + " A13,13 0 0 1 " + (cx + 13) + "," + (BASE - 60) + " L" + (cx + 13) + "," + (BASE - 40) + " Z", fill: LAVD, stroke: INK, "stroke-width": 2.5 });
+    ga(g, "path", { d: "M" + cx + "," + (BASE - 172) + " L" + (cx + 18) + "," + (BASE - 165) + " L" + cx + "," + (BASE - 158) + " Z", fill: rescued ? TURQ : rg.accent, stroke: INK, "stroke-width": 2 });
+    ga(g, "path", { d: "M" + (cx - 11) + "," + (BASE - 40) + " L" + (cx - 11) + "," + (BASE - 60) + " A11,11 0 0 1 " + (cx + 11) + "," + (BASE - 60) + " L" + (cx + 11) + "," + (BASE - 40) + " Z", fill: LAVD, stroke: INK, "stroke-width": 2.5 });
     if (rescued) {
-      ga(g, "path", { d: "M" + (cx - 8) + "," + (BASE - 40) + " L" + cx + "," + (BASE - 52) + " L" + (cx + 8) + "," + (BASE - 40) + " Z", fill: ROSE, stroke: INK, "stroke-width": 1.5 });
+      ga(g, "path", { d: "M" + (cx - 7) + "," + (BASE - 40) + " L" + cx + "," + (BASE - 52) + " L" + (cx + 7) + "," + (BASE - 40) + " Z", fill: ROSE, stroke: INK, "stroke-width": 1.5 });
       ga(g, "circle", { cx: cx, cy: BASE - 56, r: 6, fill: "#FFE8D6", stroke: INK, "stroke-width": 1.5 });
       ga(g, "path", { d: "M" + (cx - 4) + "," + (BASE - 62) + " L" + (cx - 2) + "," + (BASE - 66) + " L" + cx + "," + (BASE - 63) + " L" + (cx + 2) + "," + (BASE - 66) + " L" + (cx + 4) + "," + (BASE - 62) + " Z", fill: GOLD, stroke: INK, "stroke-width": 1 });
     }
-    ga(g, "path", { d: "M" + (cx - 11) + "," + BASE + " L" + (cx - 11) + "," + (BASE - 16) + " A11,11 0 0 1 " + (cx + 11) + "," + (BASE - 16) + " L" + (cx + 11) + "," + BASE + " Z", fill: LAVD, stroke: INK, "stroke-width": 2.5 });
-    ga(g, "rect", { x: cx - 40, y: BASE + 12, width: 80, height: 24, rx: 12, fill: rescued ? "#3DC96F" : (next ? GOLD : "#FFFDF7"), stroke: INK, "stroke-width": 2 });
+    ga(g, "path", { d: "M" + (cx - 10) + "," + BASE + " L" + (cx - 10) + "," + (BASE - 16) + " A10,10 0 0 1 " + (cx + 10) + "," + (BASE - 16) + " L" + (cx + 10) + "," + BASE + " Z", fill: LAVD, stroke: INK, "stroke-width": 2.5 });
+    ga(g, "rect", { x: cx - 36, y: BASE + 12, width: 72, height: 24, rx: 12, fill: rescued ? "#3DC96F" : (next ? GOLD : "#FFFDF7"), stroke: INK, "stroke-width": 2 });
     if (rescued) {
       txt(g, cx, BASE + 29, "спасён", 12, INK);
     } else {
-      txt(g, cx - 24, BASE + 29, String(c.need.red), 12, CFG.STAR_HEX.red);
+      txt(g, cx - 22, BASE + 29, String(c.need.red), 12, CFG.STAR_HEX.red);
       txt(g, cx, BASE + 29, String(c.need.blue), 12, CFG.STAR_HEX.blue);
-      txt(g, cx + 24, BASE + 29, String(c.need.green), 12, CFG.STAR_HEX.green);
+      txt(g, cx + 22, BASE + 29, String(c.need.green), 12, CFG.STAR_HEX.green);
     }
   });
   return s;
 }
-/* 0.4.14: простые копии {id,name}; не мутируем замороженный CFG. */
 function rescueEligible() {
   var done = [];
   U.save.update(function (s) {
@@ -311,8 +327,8 @@ function buildShell() {
   var bar = E("div", { class: "scr-bar" });
   var row1 = E("div", { class: "scr-bar-row" });
   var nav = E("div", { class: "scr-nav" });
-  [["modes", "Карта"], ["wardrobe", "Гардероб"], ["achievements", "Награды"],
-   ["castle", "Замок"], ["parents", "Родителям"]].forEach(function (n) {
+  [["modes", "Задачи"], ["wardrobe", "Гардероб"], ["achievements", "Награды"],
+   ["castle", "Карта"], ["parents", "Родителям"]].forEach(function (n) {
     var b = E("button", { class: "btn scr-navbtn", type: "button", text: n[1] });
     b.addEventListener("click", function () { U.audio.play("click"); show(n[0]); });
     navBtns[n[0]] = b;
@@ -420,7 +436,7 @@ function scrCastle() {
   var w = E("div", { class: "scr-castle" });
   w.appendChild(castleMapSvg(justIds));
   var head = E("div", { class: "scr-castle-head" });
-  head.appendChild(E("h2", { text: "Замок спасённых принцесс" }));
+  head.appendChild(E("h2", { text: "Карта замков" }));
   head.appendChild(E("div", { class: "scr-castle-chip", text: "Замков: " + st.castlesDone + " из " + CFG.CASTLES.length }));
   ["red", "blue", "green"].forEach(function (color) {
     head.appendChild(E("div", { class: "scr-castle-chip star-" + color, text: "★ " + (st.stars[color] || 0) }));
