@@ -1,26 +1,23 @@
 /* ============================================================
-   board.js — доска 8×8, спрайты, ввод (§4, §11). Седьмой <script>.
-   Чистый вид+ввод: легальность/оценку дают chess/gen, доска рисует
-   и сообщает намерения через onCell. Спрайты — утончённые
-   классические силуэты стаунтона; конь — профиль с потоком гривы,
-   мордой с ноздрёй и ртом, хохолком и вогнутым пьедесталом.
-   Блок B: метки последнего хода на двух клетках, плавный ход и
-   взятие временной копией (180 и 220 мс), чистая отмена анимации
-   при рестарте; вся геометрия берётся по фактическим клеткам,
-   поэтому будущий переворот доски ничего не сломает.
-============================================================ */
+   board.js — доска 8×8, спрайты, ввод. Чистый вид+ввод.
+   Спрайты — классические силуэты стаунтона; конь — профиль.
+   Блок B: метки последнего хода, плавный ход/взятие временной
+   копией (180/220 мс), чистая отмена анимации; геометрия по
+   фактическим клеткам.
+   Блок F: переворот доски (flip) — визуальный порядок клеток
+   обратный, логические индексы прежние; координаты по видимым
+   краям (класс flipped на сетке); подсказка по ролям (setSide:
+   красное = бьёт соперник, зелёное = защищают свои); центр
+   клетки в координатах экрана (centerClient) для эффектов.
+   ============================================================ */
 (function () {
 "use strict";
 window.U = window.U || {};
 var CFG = U.config, C = U.chess, util = U.util;
 var N = C.SIZE, U_ = CFG.SIDE_U, O_ = CFG.SIDE_O;
 var S = util.svg, E = util.el;
-/* Тайминги блока B: тихий ход и взятие временной копией.
-   Игра согласуется через колбэки и миллисекунды не знает. */
 var MOVE_MS = 180, CAPTURE_MS = 220, CAP_SETTLE = 120;
-/* ---------- Утончённый силуэт: общие приёмы ----------
-   Обводка 3 держит форму на любом фоне, гравировка 2.2 даёт
-   детали. Корпуса с талией, база из плиты и раструба. */
+
 function buildSymbol(side, t) {
   var own = side === U_;
   var fill = own ? "#ffffff" : "#1a1a1a";
@@ -58,23 +55,17 @@ function buildSymbol(side, t) {
     L("M39,56 L61,56");
     BASE();
   } else if (t === "N") {
-    /* Голова и шея одним силуэтом: морда влево, грива потоком. */
     P("M36,66 C34,58 35,52 39,47 C35,46 31,45 29,42 C25,41 22,38 22,34 C22,29 25,26 29,24 C33,20 37,16 41,12 L44,7 L47,13 C56,9 66,14 71,22 C76,30 77,42 75,52 C74,58 73,62 72,66 Q53,70 36,66 Z");
-    /* Насечки гривы по внутреннему краю дуги */
     L("M52,10 L49,16");
     L("M60,13 L56,19");
     L("M67,18 L62,24");
     L("M72,26 L67,31");
     L("M75,36 L70,40");
-    /* Глаз: бровь-дуга с крючком */
     L("M39,24 Q43,20 47,23");
     L("M42,25 Q43,27 45,27");
-    /* Ноздря и рот */
     L("M26,33 L29,30");
     L("M26,39 Q30,41 34,38");
-    /* Скула: дуга от щеки к горлу */
     L("M52,27 Q55,37 46,42");
-    /* Пьедестал: валик, талия с раструбом, кольцо */
     P("M35,64 Q53,68 71,64 L70,68 Q53,72 36,68 Z");
     P("M40,68 C40,72 33,74 33,78 C33,81 37,82 42,82 L64,82 C69,82 73,81 73,78 C73,74 66,72 66,68 Z");
     P("M31,82 L75,82 Q78,83 77,85 Q76,86 73,86 L33,86 Q30,86 29,85 Q28,83 31,82 Z");
@@ -115,7 +106,7 @@ function figSvg(side, t, cls) {
   s.appendChild(S("use", { href: "#" + side + "-" + CFG.PIECE_NAMES[t] }));
   return s;
 }
-/* ---------- Монтирование доски ---------- */
+
 function mount(container, opts) {
   var onCell = (opts && opts.onCell) || function () {};
   container.textContent = "";
@@ -129,6 +120,7 @@ function mount(container, opts) {
       class: "brd-cell " + (((f + r) % 2 === 0) ? "light" : "dark"),
       dataset: { i: i, f: "abcdefgh"[f], r: String(N - r) }
     });
+    cell.style.order = i;
     cells.push(cell);
     grid.appendChild(cell);
   }
@@ -146,25 +138,28 @@ function mount(container, opts) {
   wrap.appendChild(grid);
   wrap.appendChild(lines);
   container.appendChild(wrap);
+
   var pos = null, moves = [], ghostM = null, interactive = true, drag = null, anim = null;
-  /* Центр клетки в системе линий (0..512): по фактическим размерам
-     клеток, а не по буквам и цифрам — переворот доски не сломает. */
+  var flipped = false, side = U_;
+
   function center(i) {
     var el = cells[i];
     var gw = grid.offsetWidth || 512, gh = grid.offsetHeight || 512;
     return [(el.offsetLeft + el.offsetWidth / 2) / gw * 512,
             (el.offsetTop + el.offsetHeight / 2) / gh * 512];
   }
-  /* Центр клетки в пикселях обёртки: для временной копии. */
   function centerPx(i) {
     var el = cells[i];
     return [el.offsetLeft + el.offsetWidth / 2, el.offsetTop + el.offsetHeight / 2];
   }
   function cellAt(x, y) {
     var rect = grid.getBoundingClientRect();
-    var f = Math.floor((x - rect.left) / rect.width * N);
-    var r = Math.floor((y - rect.top) / rect.height * N);
-    return C.inB(f, r) ? C.idx(f, r) : -1;
+    var vf = Math.floor((x - rect.left) / rect.width * N);
+    var vr = Math.floor((y - rect.top) / rect.height * N);
+    if (!C.inB(vf, vr)) return -1;
+    var f = flipped ? N - 1 - vf : vf;
+    var r = flipped ? N - 1 - vr : vr;
+    return C.idx(f, r);
   }
   function clearDots() {
     cells.forEach(function (c) { c.classList.remove("dot", "cap"); });
@@ -177,8 +172,6 @@ function mount(container, opts) {
     cells[ghostM.to].classList.remove("ghostring");
     ghostM = null;
   }
-  /* Отмена анимации: копий и таймеров не остаётся. Вызывается
-     сама при любой перерисовке и при уничтожении доски. */
   function cancelAnim() {
     if (!anim) return;
     clearTimeout(anim.t1); clearTimeout(anim.t2);
@@ -192,9 +185,6 @@ function mount(container, opts) {
     if (!cell) return;
     var i = +cell.dataset.i, p = pos.b[i];
     drag = { from: i, x: e.clientX, y: e.clientY, moved: false, el: null, own: !!(p && p.s === pos.turn) };
-    /* Нажал свою фигуру — сразу выбор и кружки ходов.
-       Без этого перетаскивание не работало: фигура тащилась,
-       но игра не знала, откуда она идёт. */
     if (drag.own) onCell(i);
     if (grid.setPointerCapture) { try { grid.setPointerCapture(e.pointerId); } catch (err) {} }
   }
@@ -226,6 +216,7 @@ function mount(container, opts) {
   grid.addEventListener("pointermove", move);
   grid.addEventListener("pointerup", up);
   grid.addEventListener("pointercancel", up);
+
   var api = {
     render: function (p) {
       pos = p;
@@ -251,19 +242,12 @@ function mount(container, opts) {
       cells.forEach(function (c) { c.classList.remove("sel"); });
       if (i >= 0) cells[i].classList.add("sel");
     },
-    /* Последний ход: оливковые метки на клетках откуда и куда.
-       Живут между перерисовками; игра гасит их через last(null)
-       при рестарте и новой задаче. */
     last: function (m) {
       cells.forEach(function (c) { c.classList.remove("last-move"); });
       if (!m) return;
       cells[m.from].classList.add("last-move");
       cells[m.to].classList.add("last-move");
     },
-    /* Плавный ход: временная копия едет с клетки на клетку, исходная
-       фигура на это время спрятана. При взятии в момент удара жертва
-       усаживается и растворяется, игра получает удар (impact) для
-       крошек и звука, затем готово (done). cbs = {impact, done}. */
     animate: function (m, piece, captured, cbs) {
       cancelAnim();
       var fromCell = cells[m.from], toCell = cells[m.to];
@@ -278,7 +262,7 @@ function mount(container, opts) {
       el.style.transform = "translate(-50%,-50%)";
       wrap.appendChild(el);
       if (srcEl) srcEl.style.visibility = "hidden";
-      void el.offsetWidth; /* закрепить старт, чтобы переход пошёл отсюда */
+      void el.offsetWidth;
       var ms = captured ? CAPTURE_MS : MOVE_MS;
       el.style.transitionDuration = ms + "ms";
       el.style.transform = "translate(-50%,-50%) translate(" + (b[0] - a[0]) + "px," + (b[1] - a[1]) + "px)";
@@ -335,16 +319,13 @@ function mount(container, opts) {
     clearLines: function () {
       while (lines.childNodes.length > 1) lines.removeChild(lines.lastChild);
     },
-    /* Карта Подсказки Котика: красное кольцо — клетку бьют огры,
-       зелёное — защищают свои. Классы живут на клетках, поэтому
-       видны и под фигурами; снимаются в render() при любом
-       применении позиции. Пустой аргумент очищает карту. */
     threats: function (m) {
+      var en = C.opponent(side);
       cells.forEach(function (c, i) {
         c.classList.remove("kit-atk", "kit-def");
         if (!m) return;
-        if (m[O_][i] && m[O_][i].length) c.classList.add("kit-atk");
-        if (m[U_][i] && m[U_][i].length) c.classList.add("kit-def");
+        if (m[en] && m[en][i] && m[en][i].length) c.classList.add("kit-atk");
+        if (m[side] && m[side][i] && m[side][i].length) c.classList.add("kit-def");
       });
     },
     mark: function (o) {
@@ -353,6 +334,19 @@ function mount(container, opts) {
       if (o && o.hint >= 0) cells[o.hint].classList.add("hint");
     },
     setInteractive: function (b) { interactive = !!b; },
+    /* Блок F: переворот. Визуальный порядок обратный, индексы прежние. */
+    flip: function (b) {
+      flipped = !!b;
+      grid.classList.toggle("flipped", flipped);
+      for (var k = 0; k < cells.length; k++) {
+        cells[k].style.order = flipped ? (N * N - 1 - k) : k;
+      }
+    },
+    setSide: function (s) { side = s || U_; },
+    centerClient: function (i) {
+      var r = cells[i].getBoundingClientRect();
+      return [r.left + r.width / 2, r.top + r.height / 2];
+    },
     destroy: function () {
       cancelAnim();
       grid.removeEventListener("pointerdown", down);
