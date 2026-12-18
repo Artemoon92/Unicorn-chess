@@ -1,38 +1,34 @@
 /* ============================================================
-   achievements.js — достижения и бейджи (§7, §11).
-   Пятнадцатый <script>.
-
-   Изменения 0.4.0 (Э3):
-   • 12 семей × 3 уровня = 36 наград. Пороги и порядок — в config.
-   • Уровень семьи хранится в ach.tiers (0..3), прогресс — в
-     ach.progress. Идемпотентно: повторный track ничего не выдаёт.
-   • Бейдж различается не только цветом: форма рамки, лента,
-     число точек внизу и подпись уровня.
-   • «Охотник» — взятия без размена (stats.safeCaps).
-     «Исследователь» — наименьший уровень среди трёх троп.
-     «Спокойные лапы» — серия задач без ошибок.
-   • Экран: счётчик «получено N из 36», фильтр по уровню,
-     полученные первыми.
-   • Золотой уровень даёт редкое/особое украшение через rewards.
-
-   Блок D (вторая правка):
-   • «Звездочёт» читает «всего заработано звёзд» (starsEarned),
-     а не текущий остаток: трата звёзд на замки не откатывает
-     уже полученные уровни награды.
+   achievements.js — достижения и бейджи (блок F).
+   12 наград × 3 ступени = 36 бейджей. Пороги и порядок — в config.
+   Блок F: только бейджи, БЕЗ звёздных бонусов (потоп убран).
+   Метрики под новую экономику:
+     rescue      = спасённые замки (castlesDone), пороги 1/3/5.
+     persistent  = открытые сундуки (chests).
+     stargazer   = сумма звёзд трёх цветов (не уменьшается).
+     explorer    = меньший уровень среди БАЗОВЫХ троп.
+   Остальные метрики как были. Уровень семьи в ach.tiers (0..3),
+   прогресс в ach.progress. Идемпотентно: повторный track ничего
+   не выдаёт. Бейдж различается формой рамки, лентой, точками и
+   подписью уровня.
    ============================================================ */
 (function () {
   "use strict";
   window.U = window.U || {};
   var CFG = U.config, util = U.util, S = util.svg, E = util.el, on = util.on;
   var INK = "#3A2E55", CREAM = "#FFF6E9", MUTED = "#DED6EE", MUTED_LINE = "#B9AED6";
+  var BASE_MODES = ["develop", "hunt", "shield"];
 
-  /* ---------- Семьи и их счётчики ----------
-     streak: прогресс копится как максимум серии, иначе берётся
-     текущее значение счётчика. */
+  function totalStars(s) {
+    var st = s.stars || {};
+    return (st.red || 0) + (st.blue || 0) + (st.green || 0);
+  }
+
+  /* ---------- Семьи и их счётчики ---------- */
   var FAMILIES = {
     rescue: {
-      title: "Спаситель", kid: "Спасай принцесс",
-      metric: function (s) { return s.princesses.length; }
+      title: "Спаситель", kid: "Спасай замки",
+      metric: function (s) { return s.castlesDone || 0; }
     },
     cleanPaws: {
       title: "Чистые лапки", kid: "Ходы без зевков подряд", streak: true,
@@ -55,26 +51,22 @@
       metric: function (s) { return s.stats.moves; }
     },
     stargazer: {
-      title: "Звездочёт", kid: "Собранные звёзды",
-      metric: function (s) { return s.starsEarned; }
+      title: "Звездочёт", kid: "Звёзды трёх цветов",
+      metric: function (s) { return totalStars(s); }
     },
     fashionista: {
       title: "Модник", kid: "Открытые украшения",
       metric: function (s) { return s.deco.unlocked.length; }
     },
     persistent: {
-      title: "Настойчивость", kid: "Пройденные миссии",
-      metric: function (s) {
-        var n = 0;
-        Object.keys(s.modes).forEach(function (k) { n += s.modes[k].missions; });
-        return n;
-      }
+      title: "Настойчивость", kid: "Открытые сундуки",
+      metric: function (s) { return s.chests || 0; }
     },
     explorer: {
-      title: "Исследователь", kid: "Уровень в каждой тропе",
+      title: "Исследователь", kid: "Уровень в каждой базовой тропе",
       metric: function (s) {
         var min = CFG.LEVELS_PER_MODE;
-        CFG.MODE_IDS.forEach(function (k) {
+        BASE_MODES.forEach(function (k) {
           if (s.modes[k] && s.modes[k].level < min) min = s.modes[k].level;
         });
         return min;
@@ -124,10 +116,10 @@
       var key = id + ":" + tier;
       if (s.ach.unlocked.indexOf(key) < 0) s.ach.unlocked.push(key);
     });
+    /* Блок F: награды дают только бейдж; rewards.grantSpecial — null. */
     if (U.rewards) U.rewards.grantSpecial(id, tier);
   }
 
-  /* Пересчёт из сейва; вызывается игрой после событий и на старте. */
   function track() {
     U.save.update(function (s) {
       CFG.ACH_ORDER.forEach(function (id) {
@@ -166,14 +158,14 @@
       a = (rot || -Math.PI / 2) + i * 2 * Math.PI / n;
       pts.push((cx + Math.cos(a) * r).toFixed(1) + "," + (cy + Math.sin(a) * r).toFixed(1));
     }
-    return pts.join(" ");
+    return pts.join(",");
   }
   function burst(cx, cy, r1, r2, n) {
     var d = "", i, a, r;
     for (i = 0; i < n * 2; i++) {
       a = -Math.PI / 2 + i * Math.PI / n;
       r = i % 2 ? r1 : r2;
-      d += (i ? "L" : "M") + (cx + Math.cos(a) * r).toFixed(1) + (cy + Math.sin(a) * r).toFixed(1);
+      d += (i ? "L" : "M") + (cx + Math.cos(a) * r).toFixed(1) + "," + (cy + Math.sin(a) * r).toFixed(1);
     }
     return d + "Z";
   }
@@ -230,7 +222,6 @@
       c(50, 50, 3, { fill: "#FF5A5F" });
       p("M62,38 L74,26 M68,26 L74,26 L74,32", { fill: "none", "stroke-width": 3 });
     } else {
-      /* calmPaws: лапа со спокойным сердцем */
       [[40, 42], [50, 38], [60, 42]].forEach(function (q) { c(q[0], q[1], 4.6); });
       p("M50,52 C60,52 66,60 60,66 C55,71 45,71 40,66 C34,60 40,52 50,52 Z");
       p("M66,58 C63,54 58,56 60,60 C61,63 66,66 66,66 C66,66 71,63 72,60 C74,56 69,54 66,58 Z", { fill: "#FF8FAB" });
@@ -238,7 +229,6 @@
     return g;
   }
 
-  /* Бейдж: рамка, лента и точки различаются по уровню. */
   function badgeSvg(id, tier) {
     var t = tier || 0;
     var pal = tierPal(t);
@@ -246,7 +236,6 @@
     var svg = S("svg", { class: cls, viewBox: "0 0 100 100" });
     function a(tag, at) { svg.appendChild(S(tag, at)); return svg; }
 
-    /* Лента */
     if (t === 0) {
       a("path", { d: "M36,70 L32,88 L44,82 L50,92 L56,82 L68,88 L64,70 Z", fill: "#EFEBF7", stroke: MUTED_LINE, "stroke-width": 2, "stroke-linejoin": "round" });
     } else if (t === 1) {
@@ -260,7 +249,6 @@
       a("path", { d: "M50,74 L53,80 L60,81 L55,86 L57,93 L50,89 L43,93 L45,86 L40,81 L47,80 Z", fill: pal.light, stroke: INK, "stroke-width": 1.6, "stroke-linejoin": "round" });
     }
 
-    /* Рамка */
     if (t === 0) {
       a("circle", { cx: 50, cy: 48, r: 34, fill: "#F4F1FA", stroke: MUTED_LINE, "stroke-width": 2.6, "stroke-dasharray": "6 5" });
       a("circle", { cx: 50, cy: 48, r: 26, fill: "#EFEBF7", stroke: MUTED_LINE, "stroke-width": 1.6 });
@@ -281,7 +269,6 @@
     ic.setAttribute("transform", "translate(0,-2)");
     svg.appendChild(ic);
 
-    /* Точки уровня — различие не только цветом */
     for (var i = 0; i < t; i++) {
       a("circle", {
         cx: 50 + (i - (t - 1) / 2) * 9, cy: 66, r: 3,
@@ -329,7 +316,6 @@
         var frac = pr.goal ? Math.min(pr.cur / pr.goal, 1) : 0;
         return { id: id, i: i, pr: pr, frac: frac };
       });
-      /* Полученные первыми: выше уровень, дальше ближе к следующему. */
       list.sort(function (a, b) {
         if (b.pr.tier !== a.pr.tier) return b.pr.tier - a.pr.tier;
         if (b.frac !== a.frac) return b.frac - a.frac;
