@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#A78BFA">
-<meta name="description" content="Шахматный тренажёр антизевка для детей 5–6 лет: три тропы, подсказка после первой ошибки, офлайн без сборки.">
+<meta name="description" content="Шахматный тренажёр антизевка для детей 5–6 лет: четыре тропы, приём близких по оценке ходов, подсказка после первой ошибки, офлайн без сборки.">
 <title>Единорого-коты спасают принцессу</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23A78BFA'/><path d='M50 16 L58 40 L84 40 L63 55 L71 82 L50 66 L29 82 L37 55 L16 40 L42 40 Z' fill='%23FFD166' stroke='%233A2E55' stroke-width='4' stroke-linejoin='round'/></svg>">
 <link rel="stylesheet" href="css/tokens.css?v=0.4.1">
 <link rel="stylesheet" href="css/base.css?v=0.4.0">
-<link rel="stylesheet" href="css/layout.css?v=0.4.10">
-<link rel="stylesheet" href="css/board.css?v=0.4.2">
-<link rel="stylesheet" href="css/ui.css?v=0.4.4">
-<link rel="stylesheet" href="css/screens.css?v=0.4.5">
+<link rel="stylesheet" href="css/layout.css?v=0.4.11">
+<link rel="stylesheet" href="css/board.css?v=0.4.3">
+<link rel="stylesheet" href="css/ui.css?v=0.4.5">
+<link rel="stylesheet" href="css/screens.css?v=0.4.6">
 <link rel="stylesheet" href="css/fx.css?v=0.4.0">
 </head>
 <body>
@@ -25,54 +25,46 @@
 
 <!-- Порядок подключения менять нельзя. Единственный глобальный U,
      обычные скрипты без модулей и сборки. Движок-ассистент идёт
-     после chess.js и до gen.js: gen обращается к U.engine, а
-     адаптер — к U.chess. Без файла библиотеки игра работает:
-     адаптер сообщает «недоступно», генератор берёт эвристику.
+     после chess.js и до gen.js. Новый fenlog.js (журнал расстановок)
+     стоит сразу после config.js: он зависит только от config.
+     Без файла библиотеки игра работает: адаптер сообщает
+     «недоступно», генератор берёт собственный перебор.
 
      Метка ?v = 0.4.N, где N — сколько раз менялся ИМЕННО ЭТОТ файл
      в раунде 0.4. Не менялся — 0.4.0. Версия раунда в config.VERSION
-     остаётся 0.4.0, её показывает U.debug().
+     остаётся 0.4.0.
 
-     Э1: схема сейва 2, миграций нет; «лупа» → «подсказка».
-     Э2: каталог 87 предметов, якорные и свободные слоты, порядок
-     слоёв из config.DECO_LAYERS, гибридная выдача с редкостью,
-     награда в рамке своего предмета.
-     Э3: 12 семей достижений × 3 уровня = 36 наград, рамка/лента/
-     подпись уровня, счётчик «получено N из 36», фильтр по уровню.
-     Блок A: characters.js — единый дом рисунков кота и огра;
-     огр в покое неподвижен, реакции после хода ребёнка;
-     «Подсказка» с замком; настроение кота одним голосом.
-     Блок B: плавный ход временной копией (180/220 мс), оливковые
-     метки последнего хода, ответ огра анимируется, чистые рестарты;
-     доска на всё свободное место с тихим затухающим контуром.
-     Блок C: кнопка звука эмодзи с явным состоянием; мягкая глубина
-     фона облаками; ключевые подписи шапки крупнее на десктопе.
-     Блок D: обучение удалено; картина осады img/siege.jpg видна
-     в главном меню («Карта») и на титуле (загрузчик перебирает
-     пути/расширения, при отсутствии — рисованная сцена);
-     прогресс-бар тропы; карта замков пяти регионов строгого
-     маршрута с ценами и автоспасением при входе; счётчики
-     заработанных звёзд и спасённых замков; особое украшение за
-     замок; «звездочёт» читает заработанные звёзды.
+     Блок F (шахматы + прогресс):
+     • Обе стороны случайно (не больше двух подряд одним цветом),
+       доска перевёрнута при чёрных, координаты по видимым краям,
+       треугольник хода вместо сердечек; ресурса здоровья нет.
+     • Собственный перебор с досчётом взятий; приём 2–3 близких
+       ходов; ловушка и наказание по перебору; многоходовые от
+       реального хода; вариативность огра; журнал расстановок.
+     • Звёзды трёх цветов копятся; замки по порогам всех трёх
+       цветов без списания; тропа до сундука (5 задач); сундук
+       75/20/5 с добором; уровни +1/7; награды только бейджи.
+     • Одна кнопка «Следующая задача»; эксперт с первого замка.
      Метки ниже — по числу правок каждого файла в раунде 0.4;
      этот index.html выдаётся один раз в конце блока правок. -->
-<script src="js/config.js?v=0.4.6"></script>
+<script src="js/config.js?v=0.4.7"></script>
+<script src="js/fenlog.js?v=0.4.1"></script>
 <script src="js/util.js?v=0.4.0"></script>
 <script src="js/characters.js?v=0.4.5"></script>
-<script src="js/save.js?v=0.4.3"></script>
+<script src="js/save.js?v=0.4.4"></script>
 <script src="js/audio.js?v=0.4.2"></script>
 <script src="js/chess.js?v=0.4.0"></script>
 <script src="vendor/js-chess-engine.js?v=0.4.0"></script>
-<script src="js/engine.js?v=0.4.0"></script>
-<script src="js/gen.js?v=0.4.0"></script>
-<script src="js/board.js?v=0.4.1"></script>
+<script src="js/engine.js?v=0.4.1"></script>
+<script src="js/gen.js?v=0.4.1"></script>
+<script src="js/board.js?v=0.4.2"></script>
 <script src="js/fx.js?v=0.4.0"></script>
-<script src="js/game.js?v=0.4.7"></script>
-<script src="js/modes.js?v=0.4.0"></script>
-<script src="js/rewards.js?v=0.4.3"></script>
+<script src="js/game.js?v=0.4.8"></script>
+<script src="js/modes.js?v=0.4.1"></script>
+<script src="js/rewards.js?v=0.4.4"></script>
 <script src="js/wardrobe.js?v=0.4.4"></script>
-<script src="js/achievements.js?v=0.4.3"></script>
-<script src="js/screens.js?v=0.4.12"></script>
+<script src="js/achievements.js?v=0.4.4"></script>
+<script src="js/screens.js?v=0.4.13"></script>
 <script src="js/main.js?v=0.4.0"></script>
 </body>
 </html>
