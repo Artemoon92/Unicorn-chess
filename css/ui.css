@@ -18,6 +18,11 @@
      (тонкая, дорожка lav-soft, ползунок lav, hover lav-deep;
      сундук — золотом по тёмному).
    • Сердечки, тропа и кнопки на узком окне компактнее.
+
+   Блок C (четвёртая правка): ключевые подписи второго ряда
+   шапки крупнее на десктопе — плашка контекста, строка
+   состояния и звёзды по 16 px вместо 14; компактный вариант
+   узкого окна не тронут, чтобы верстка не съезжала.
    ============================================================ */
 
 /* ---------- Общая поверхность-карточка ---------- */
@@ -59,11 +64,13 @@
 .scr-sound[data-state="off"]{background:var(--lav-soft);color:var(--text-soft)}
 .scr-navbtn{border-width:var(--stroke-hair)}
 
-/* ---------- Второй ряд шапки ---------- */
-.scr-bar-ctx .game-ctx{font-size:14px}
+/* ---------- Второй ряд шапки ----------
+   Блок C: ключевые подписи крупнее на десктопе (16 px),
+   узкое окно ниже по файлу оставляет компактные размеры. */
+.scr-bar-ctx .game-ctx{font-size:var(--fs-body)}
 .scr-bar-status .game-status{
   padding:6px 14px;
-  font-size:var(--fs-hint);
+  font-size:var(--fs-body);
   font-weight:700;
   border-left:6px solid var(--turq);
   border-radius:var(--r-btn);
@@ -71,7 +78,7 @@
   min-height:0;
   width:auto;
 }
-.scr-bar-stars .scr-stars{font-size:var(--fs-hint)}
+.scr-bar-stars .scr-stars{font-size:var(--fs-body)}
 
 /* ---------- Сердечки ---------- */
 .heart{
@@ -247,7 +254,9 @@
 .scr-pname{font-weight:700}
 .scr-pnum{font-size:var(--fs-hint);color:var(--text-soft)}
 
-/* ---------- Узкое окно: компактная шапка и HUD ---------- */
+/* ---------- Узкое окно: компактная шапка и HUD ----------
+   Компактные размеры второго ряда шапки не меняются: крупный
+   десктопный шрифт сюда не доезжает, верстка телефона цела. */
 @media (max-width:900px){
   .scr-navbtn{padding:6px 10px;font-size:13px;min-height:32px}
   .scr-sound{padding:6px 10px;font-size:13px;min-height:32px}
