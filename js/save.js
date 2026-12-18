@@ -29,6 +29,15 @@
      нет в каталоге (сироты грив), из якорей — чужие слоты и id
      вне каталога, свободные слоты приводятся к длине из config.
      Счётчик «Модник» и сводка больше не завышаются.
+
+   Блок D (третья правка):
+   • starsEarned — всего заработано звёзд за всё время: достижения
+     «звездочёт» читают его, а не текущий остаток, поэтому трата
+     звёзд на замки не откатывает награды.
+   • castlesDone — сколько замков спасено на карте (строгий
+     маршрут, 0..CFG.CASTLES.length). Чистка при загрузке и сбросе.
+   • Старый сейв схемы 2 без starsEarned: заработанные берём из
+     текущих звёзд, чтобы прогресс достижений не потерялся.
    ============================================================ */
 (function () {
   "use strict";
@@ -85,6 +94,8 @@
       schema: SCHEMA,
       sound: CFG.SOUND_DEFAULT_ON,
       stars: 0,
+      starsEarned: 0,               // всего заработано звёзд (для достижений)
+      castlesDone: 0,               // спасено замков на карте (строгий маршрут)
       eaten: 0,                     // съедено фигур огров
       trail: 0,                     // текущий шаг тропы (между сессиями)
       currentMode: CFG.MODE_IDS[0],
@@ -174,6 +185,17 @@
     });
   }
 
+  /* ---------- Чистка карты замков и звёзд ----------
+     castlesDone держим в 0..число замков; starsEarned не меньше
+     текущего остатка (заработанное включает непотраченное). */
+  function sanitizeCastles() {
+    var n = CFG.CASTLES.length;
+    if (typeof state.castlesDone !== "number" || !isFinite(state.castlesDone)) state.castlesDone = 0;
+    state.castlesDone = Math.max(0, Math.min(n, Math.floor(state.castlesDone)));
+    if (typeof state.starsEarned !== "number" || !isFinite(state.starsEarned) || state.starsEarned < 0) state.starsEarned = 0;
+    if (state.starsEarned < state.stars) state.starsEarned = state.stars;
+  }
+
   /* ---------- Схема ----------
      Миграций нет (0.4.0, по согласованию): несовпадение схемы —
      дефолты. Звук — настройка, а не прогресс, его переносим. */
@@ -192,13 +214,19 @@
         var raw = window.localStorage.getItem(KEY);
         if (raw) {
           var parsed = sameSchema(JSON.parse(raw));
-          if (parsed) mergeKnown(state, parsed);
+          if (parsed) {
+            mergeKnown(state, parsed);
+            /* Старый сейв схемы 2 без новых полей: заработанные
+               звёзды берём из текущих, чтобы «звездочёт» не откатился. */
+            if (!("starsEarned" in parsed)) state.starsEarned = Math.max(state.starsEarned, state.stars);
+          }
         }
       } catch (e) {
         /* битый сейв → остаёмся на дефолтах */
       }
     }
     sanitizeDeco();
+    sanitizeCastles();
     state.stats.sessions += 1;
     persist();
     return state;
@@ -243,6 +271,7 @@
   function reset() {
     mergeKnown(state, defaults());
     sanitizeDeco();
+    sanitizeCastles();
     flush();
     return state;
   }
