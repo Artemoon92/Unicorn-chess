@@ -1,10 +1,10 @@
 /* ============================================================
    screens.js — оболочка и экраны (§8). Шестнадцатый <script>.
-   Титул, режимы, игра, гардероб, достижения, замок, обучение,
-   уголок родителей. Экранные подписки — util.on (offAll при смене),
+   Титул, режимы, игра, гардероб, достижения, замок, уголок
+   родителей. Экранные подписки — util.on (offAll при смене),
    постоянная панель — нативно. Игровой экран монтируется один раз.
-   Ход делается сразу по клику на клетку: тексты обучения и
-   родителей не упоминают подтверждение хода.
+   Ход делается сразу по клику на клетку: тексты родителей
+   не упоминают подтверждение хода.
 
    Изменения 0.4.0:
    • Э1 (первая правка): таблица родителей читает stats.hint,
@@ -12,8 +12,6 @@
    • Э3 (вторая правка): тост о награде называет уровень
      (Бронза/Серебро/Золото), кнопка «Награды» в шапке показывает
      счётчик «получено/36» и обновляется вместе с HUD.
-   • Методические тексты и обучение ещё говорят «Котик» —
-     их приводит к слову «Подсказка» Э10.
 
    Блок A (третья правка):
    • Настроение кота — один голос: экран передаёт героя игре
@@ -36,6 +34,11 @@
    • Кнопка звука — иконкой-эмодзи: начальный знак 🔊, дальше
      состояние ведёт audio.syncBtn (🔊/🔇); data-state и title
      прежние, стилизация выключенного состояния не меняется.
+
+   Блок D (седьмая правка):
+   • Обучение убрано из проекта полностью: функция scrLearn,
+     кнопка «Обучение» в навигации, кнопка «Как играть» на титуле,
+     ветка show("learn") и рисунки learnPic удалены.
    ============================================================ */
 (function () {
 "use strict";
@@ -106,36 +109,6 @@ function catGlyph(x, y, r) {
   g.appendChild(S("circle", { cx: r * .35, cy: 0, r: 2.2, fill: INK }));
   return g;
 }
-function learnPic(step) {
-  var s = S("svg", { class: "scr-learn-pic", viewBox: "0 0 240 90" });
-  for (var i = 0; i < 4; i++) {
-    s.appendChild(S("rect", { x: 20 + i * 50, y: 15, width: 50, height: 50, fill: i % 2 ? "#b58863" : "#f0d9b5", stroke: INK, "stroke-width": 2 }));
-  }
-  if (step === 0) {
-    s.appendChild(catGlyph(45, 42, 13));
-    [95, 145].forEach(function (x) {
-      s.appendChild(S("circle", { cx: x, cy: 40, r: 7, fill: INK, opacity: .35 }));
-    });
-  } else if (step === 1) {
-    /* Карта подсказки: слева своя защита (зелёное кольцо),
-       справа угроза огра (красное кольцо). */
-    s.appendChild(catGlyph(45, 42, 13));
-    s.appendChild(S("rect", { x: 72, y: 17, width: 46, height: 46, rx: 8, fill: "none", stroke: "#3DC96F", "stroke-width": 4 }));
-    s.appendChild(S("line", { x1: 58, y1: 40, x2: 70, y2: 40, stroke: "#3DC96F", "stroke-width": 5, "stroke-linecap": "round" }));
-    s.appendChild(S("rect", { x: 122, y: 17, width: 46, height: 46, rx: 8, fill: "none", stroke: "#FF5A5F", "stroke-width": 4 }));
-    s.appendChild(S("circle", { cx: 195, cy: 40, r: 14, fill: "#5A4470", stroke: INK, "stroke-width": 2.5 }));
-    s.appendChild(S("line", { x1: 182, y1: 40, x2: 170, y2: 40, stroke: "#FF5A5F", "stroke-width": 5, "stroke-linecap": "round" }));
-  } else {
-    /* Ход сразу: фигура ушла со старой клетки по стрелке,
-       галочка — ход сделан, подтверждения нет. */
-    s.appendChild(S("circle", { cx: 45, cy: 40, r: 7, fill: INK, opacity: .25 }));
-    s.appendChild(S("line", { x1: 60, y1: 40, x2: 110, y2: 40, stroke: TURQ, "stroke-width": 5, "stroke-linecap": "round" }));
-    s.appendChild(S("path", { d: "M110,31 L126,40 L110,49 Z", fill: TURQ, stroke: INK, "stroke-width": 2, "stroke-linejoin": "round" }));
-    s.appendChild(catGlyph(145, 42, 13));
-    s.appendChild(S("path", { d: "M196,40 L206,50 L224,28", fill: "none", stroke: "#3DC96F", "stroke-width": 6, "stroke-linecap": "round", "stroke-linejoin": "round" }));
-  }
-  return s;
-}
 
 /* ---------- Тосты ---------- */
 function toast(text) {
@@ -204,7 +177,7 @@ function buildShell() {
   var row1 = E("div", { class: "scr-bar-row" });
   var nav = E("div", { class: "scr-nav" });
   [["modes", "Карта"], ["wardrobe", "Гардероб"], ["achievements", "Награды"],
-   ["castle", "Замок"], ["learn", "Обучение"], ["parents", "Родителям"]].forEach(function (n) {
+   ["castle", "Замок"], ["parents", "Родителям"]].forEach(function (n) {
     var b = E("button", { class: "btn scr-navbtn", type: "button", text: n[1] });
     b.addEventListener("click", function () { U.audio.play("click"); show(n[0]); });
     navBtns[n[0]] = b;
@@ -245,11 +218,8 @@ function scrTitle() {
   w.appendChild(E("p", { class: "scr-lead", text: "Проверь доску — и шаг за шагом к башне!" }));
   var row = E("div", { class: "scr-row" });
   var play = E("button", { class: "btn big go", type: "button", text: "Играть" });
-  var learn = E("button", { class: "btn", type: "button", text: "Как играть" });
   on(play, "click", function () { U.audio.play("click"); show("modes"); });
-  on(learn, "click", function () { U.audio.play("click"); show("learn"); });
   row.appendChild(play);
-  row.appendChild(learn);
   w.appendChild(row);
   return { el: w, destroy: function () { hero.destroy(); } };
 }
@@ -318,31 +288,12 @@ function scrCastle() {
   }
   return { el: w };
 }
-function scrLearn() {
-  var w = E("div", { class: "scr-learn" });
-  w.appendChild(E("h2", { text: "Три шага: выбрал, проверил, пошёл" }));
-  [["1. Выбери", "Нажми на свою фигуру — появятся кружки, куда можно пойти."],
-   ["2. Котик подскажет", "Если ошибёшься, Котик откроет карту: красные кольца — клетки под боем огров, зелёные — под защитой наших."],
-   ["3. Ходи", "Нажми на кружок — фигура пойдёт сразу. Хочешь другую фигуру — просто нажми на неё."]].forEach(function (s, i) {
-    var row = E("div", { class: "scr-learnrow" });
-    row.appendChild(learnPic(i));
-    var tx = E("div", { class: "scr-learntext" });
-    tx.appendChild(E("div", { class: "scr-learnstep", text: s[0] }));
-    tx.appendChild(E("div", { class: "scr-learndesc", text: s[1] }));
-    row.appendChild(tx);
-    w.appendChild(row);
-  });
-  var go = E("button", { class: "btn big go", type: "button", text: "Понятно, играем" });
-  on(go, "click", function () { U.audio.play("click"); show("modes"); });
-  w.appendChild(go);
-  return { el: w };
-}
 function scrParents() {
   var st = U.save.state, s = st.stats;
   var acc = s.moves ? Math.round(s.safe / s.moves * 100) : 0;
   var w = E("div", { class: "scr-parents" });
   w.appendChild(E("h2", { text: "Уголок родителей" }));
-  w.appendChild(E("p", { class: "scr-lead", text: "Тренажёр тренирует не правила, а привычку: выбрал → проверил → пошёл. Подсказка Котика в начале каждой задачи заблокирована и открывается после первого зевка: красные кольца — клетки под боем огров, зелёные — под защитой своих. До первой ошибки ребёнок смотрит на доску сам, поэтому привычка проверять вырастает из опыта, а не из принуждения." }));
+  w.appendChild(E("p", { class: "scr-lead", text: "Тренажёр тренирует не правила, а привычку: выбрал → проверил → пошёл. Подсказка в начале каждой задачи заблокирована и открывается после первого зевка: красные кольца — клетки под боем огров, зелёные — под защитой своих. До первой ошибки ребёнок смотрит на доску сам, поэтому привычка проверять вырастает из опыта, а не из принуждения." }));
   var tbl = E("div", { class: "scr-stats" });
   [["Ходов", s.moves], ["Безопасных", s.safe], ["Зевков", s.blunders],
    ["Точность", acc + "%"], ["Подсказок", s.hint], ["Взятий", s.captures],
@@ -425,7 +376,6 @@ function show(id) {
     else if (id === "wardrobe") made = wrapApi(U.wardrobe.mountScreen);
     else if (id === "achievements") made = wrapApi(U.achievements.mountScreen);
     else if (id === "castle") made = scrCastle();
-    else if (id === "learn") made = scrLearn();
     else if (id === "parents") made = scrParents();
     else made = scrTitle();
     screenEl.appendChild(made.el);
