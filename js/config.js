@@ -25,6 +25,13 @@
 
    Пятая правка: исправлена шапка комментария (убрано иноязычное
    слово). Состав каталога, слотов и слоёв прежний.
+
+   Блок D (шестая правка):
+   • Карта замков: пять регионов строгого маршрута (лето, море,
+     горы, зима, лава), у каждого свой замок и цена в звёздах
+     (10/25/50/90/150). Спасение автоматическое по маршруту при
+     входе на карту замков, если звёзд хватает; цена списывается.
+     Палитра региона задаёт стиль замка и область карты.
    ============================================================ */
 (function () {
 "use strict";
@@ -64,6 +71,25 @@ var CFG = {
   STEP_BLUNDER: -1,
   MISSION_TASKS_MIN: 6,
   MISSION_TASKS_MAX: 8,
+  /* ---------- Карта замков (§7, блок D) ----------
+     Строгий маршрут: замки спасаются по порядку, цена в звёздах.
+     Спасение происходит при входе на карту замков, если звёзд
+     хватает; цена списывается, регион даёт принцессу и особое
+     украшение. Регион задаёт стиль замка и палитру области. */
+  CASTLE_REGIONS: [
+    { id: "summer",   name: "Летний луг",    ground: "#8FE3D4", accent: "#63CDBB", sky: "#CDBBF7" },
+    { id: "sea",      name: "Морская бухта", ground: "#B8F2EC", accent: "#4ECDC4", sky: "#C6EFE9" },
+    { id: "mountain", name: "Горный пик",    ground: "#D9D2EC", accent: "#A78BFA", sky: "#E9DDFB" },
+    { id: "winter",   name: "Зимняя долина", ground: "#EFF4FB", accent: "#C6D0E0", sky: "#DCE9F7" },
+    { id: "lava",     name: "Лавовый край",  ground: "#5A4470", accent: "#F06292", sky: "#3A2E55" }
+  ],
+  CASTLES: [
+    { id: "castle-summer",   region: "summer",   name: "Замок Летнего луга",   cost: 10 },
+    { id: "castle-sea",      region: "sea",      name: "Замок Морской бухты",  cost: 25 },
+    { id: "castle-mountain", region: "mountain", name: "Замок Горного пика",   cost: 50 },
+    { id: "castle-winter",   region: "winter",   name: "Замок Зимней долины",  cost: 90 },
+    { id: "castle-lava",     region: "lava",     name: "Замок Лавового края",  cost: 150 }
+  ],
   /* ---------- Режимы (§5) ---------- */
   MODE_IDS: ["develop", "hunt", "shield"],
   LEVELS_PER_MODE: 8,
@@ -197,7 +223,7 @@ var CFG = {
     { id: "horn-spiral-gold",     class: "anchor", slot: "horn", family: "spiral",    variant: 0, color: "gold",  rarity: "common" },
     { id: "horn-spiral-turq",     class: "anchor", slot: "horn", family: "spiral",    variant: 0, color: "turq",  rarity: "common" },
     { id: "horn-stripe-gold",     class: "anchor", slot: "horn", family: "stripe",    variant: 1, color: "gold",  rarity: "common" },
-    { id: "horn-stripe-turq",     class: "anchor", slot: "horn", family: "stripe",    variant: 1, color: "turq",  rarity: "common" },
+    { id: "horn-stripe-turq",     class: "anchor", slot: "horn", family: "stripe",    variant: 1, color: "gold",  rarity: "common" },
     { id: "horn-gem-gold",        class: "anchor", slot: "horn", family: "gem",       variant: 2, color: "gold",  rarity: "special" },
     { id: "horn-gem-turq",        class: "anchor", slot: "horn", family: "gem",       variant: 2, color: "turq",  rarity: "rare" },
 
