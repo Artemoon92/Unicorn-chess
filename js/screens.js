@@ -1,14 +1,10 @@
 /* ============================================================
-   screens.js — оболочка и экраны (блок F). Титул, режимы, игра,
-   гардероб, достижения, замок, уголок родителей.
-   Блок F:
-   • HUD: три счётчика звёзд по цветам вместо одной звезды.
-   • Четыре тропы (развитие/охота/щит/эксперт); щит открыт сразу,
-     эксперт — с первого замка. Тропа на карте — «до сундука».
-   • Карта замков: замок открывается при наборе нужного количества
-     КАЖДОГО цвета (без списания); под замком три цветных числа.
-     Праздник и принцесса при наборе; предметов замки не дают.
-   • Уголок родителей: звёзды суммой, сундуки, замки.
+   screens.js — оболочка и экраны (блок F, правка 0.4.14).
+   Исправлено: rescueEligible больше НЕ пишет поле _item в
+   замороженные объекты CFG.CASTLES (TypeError: object is not
+   extensible, пустой экран «Замок»). Возвращаются простые копии
+   {id, name}; предметы замки не дают, _item не нужен.
+   Остальное — как в 0.4.13.
    ============================================================ */
 (function () {
 "use strict";
@@ -151,7 +147,7 @@ function catGlyph(x, y, r) {
   return g;
 }
 
-/* ---------- Карта замков (блок F: пороги трёх цветов) ---------- */
+/* ---------- Карта замков ---------- */
 function castleMapSvg(justIds) {
   var s = S("svg", { class: "scr-castlemap", viewBox: "0 0 960 420" });
   function ga(parent, t, at) { parent.appendChild(S(t, at)); }
@@ -237,6 +233,7 @@ function castleMapSvg(justIds) {
   });
   return s;
 }
+/* 0.4.14: простые копии {id,name}; не мутируем замороженный CFG. */
 function rescueEligible() {
   var done = [];
   U.save.update(function (s) {
@@ -246,10 +243,9 @@ function rescueEligible() {
       if (st.red < c.need.red || st.blue < c.need.blue || st.green < c.need.green) break;
       s.castlesDone++;
       s.princesses.push({ v: (s.castlesDone - 1) % 3, t: Date.now() });
-      done.push(c);
+      done.push({ id: c.id, name: c.name });
     }
   });
-  done.forEach(function (c) { c._item = U.rewards.grantCastle(); });
   return done;
 }
 
