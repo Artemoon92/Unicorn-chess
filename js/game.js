@@ -1,14 +1,15 @@
 /* ============================================================
-   game.js — игровой цикл (блок F, правка бага 0.4.9).
-   Исправлено: после показа наказания (взятия огром) и после
-   «не цель» доска ВСЕГДА возвращается к исходной позиции задачи
-   (resetRitual перерисовывает task.pos), поэтому съеденная фигура
-   не «пропадает», клики совпадают с правилами, и задачу можно
-   спокойно пробовать снова. Во время показа наказания доска
-   неактивна.
-   Остальное — как в 0.4.8: обе стороны, треугольник, одна кнопка,
-   приём по оценке, цветные звёзды, тропа до сундука, многоходовые,
-   журнал расстановок.
+   game.js — игровой цикл (блок F, правка 0.4.10).
+   Исправлено относительно 0.4.9:
+   • solved(): «решено» и уровень тропы растут ТОЛЬКО при
+     завершении задачи (внутри !mid), а не на каждом шаге
+     многоходовой задачи.
+   • advanceStep(): на время анимации ответа огра доска неактивна
+     (фаза anim), включается только после ответа — ребёнок не
+     может походить, пока огр ходит.
+   Остальное — как в 0.4.9: возврат к исходной позиции после
+   наказания/«не цель», обе стороны, треугольник, одна кнопка,
+   приём по оценке, цветные звёзды, тропа до сундука, журнал.
    ============================================================ */
 (function () {
 "use strict";
@@ -129,8 +130,7 @@ function start(mode, level, seed) {
   }
   syncNext();
 }
-/* Возврат ритуала И перерисовка исходной позиции задачи:
-   картинка всегда совпадает с логикой. */
+/* Возврат ритуала И перерисовка исходной позиции задачи. */
 function resetRitual() {
   phase = "idle"; selected = -1;
   kittyShown = false;
@@ -214,10 +214,11 @@ function solved(e, m) {
       s.eaten++; s.stats.captures++;
       if (!e.victimGuarded && !e.moverAttacked) s.stats.safeCaps++;
     }
-    var md = s.modes[task.mode];
-    md.solved++;
-    md.level = util.clamp(1 + Math.floor(md.solved / CFG.LEVEL_TASKS), 1, CFG.LEVELS_PER_MODE);
+    /* 0.4.10: «решено» и уровень — только при завершении задачи. */
     if (!mid) {
+      var md = s.modes[task.mode];
+      md.solved++;
+      md.level = util.clamp(1 + Math.floor(md.solved / CFG.LEVEL_TASKS), 1, CFG.LEVELS_PER_MODE);
       s.stars[starColor()]++;
       s.trail = util.clamp(s.trail + CFG.STEP_SOLVED, CFG.TRAIL_MIN, CFG.TRAIL_LENGTH);
       if (errors === 0) { s.stats.firstTry++; s.streaks.calmTasks++; }
@@ -253,6 +254,10 @@ function advanceStep(st) {
   if (U.fenlog) U.fenlog.add(C.toFen(task.pos));
   resetRitual();
   if (st.reply) {
+    /* 0.4.10: пока огр отвечает, доска неактивна. */
+    phase = "anim";
+    board.setInteractive(false);
+    syncNext();
     board.lines(st.reply.to, [st.reply.from], []);
     var replyPiece = st.pos.b[st.reply.from];
     board.animate(st.reply, replyPiece, st.reply.capture, {
@@ -262,6 +267,9 @@ function advanceStep(st) {
       done: function () {
         board.render(st.pos);
         board.last({ from: st.reply.from, to: st.reply.to });
+        phase = "idle";
+        board.setInteractive(true);
+        syncNext();
         U.audio.play("back");
         mood("idle");
         say("Огр ответил. Продолжай!");
@@ -316,7 +324,6 @@ function blunder(e, m) {
         done: function () {
           board.render(punishPos);
           board.last({ from: pm.from, to: pm.to });
-          /* Показали наказание — возвращаем исходную позицию задачи. */
           later(function () {
             resetRitual();
             mood("idle");
