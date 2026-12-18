@@ -27,8 +27,16 @@
 
    Блок D (четвёртая правка):
    • Обучение убрано из проекта: секция стилей .scr-learn и
-     правило .scr-learnrow в узком окне удалены. Каркас обучения
-     в layout.css убирается следующей правкой.
+     правило .scr-learnrow в узком окне удалены.
+
+   Блок D (пятая правка):
+   • Прогресс-бар тропы: дорожка в лавандовой подложке, золотое
+     заполнение по шагам, тихие деления; подпись рядом.
+   • Карта замков: полотно в рамке сцены, на узком окне —
+     горизонтальная прокрутка в палитре игры, чтобы подписи
+     регионов и цены оставались читаемыми.
+   • Плашки счётчиков замков и звёзд; «подпрыгивание» только что
+     спасённых замков (map-pop), уважает «меньше движения».
    ============================================================ */
 
 /* ---------- Герой: настроения и жизнь ---------- */
@@ -171,6 +179,30 @@
   padding:10px 14px;
   box-shadow:var(--shadow-panel);
 }
+/* Прогресс-бар тропы: дорожка, золотое заполнение, деления. */
+.trail-track{
+  position:relative;
+  flex:1 1 auto;
+  min-width:120px;
+  height:16px;
+  border-radius:var(--r-btn);
+  background:var(--lav-soft);
+  border:var(--stroke-hair) solid var(--lav-soft);
+  overflow:hidden;
+  box-shadow:inset 0 2px 0 rgba(58,46,85,.06);
+}
+.trail-fill{
+  height:100%;
+  background:linear-gradient(90deg,var(--gold),var(--gold-deep));
+  border-radius:var(--r-btn);
+  transition:width .3s var(--ease);
+}
+.trail-tick{
+  position:absolute;
+  top:0;bottom:0;
+  width:2px;margin-left:-1px;
+  background:rgba(58,46,85,.10);
+}
 
 /* ---------- Гардероб ---------- */
 .wrd-preview{
@@ -254,10 +286,59 @@
   50%{box-shadow:0 6px 0 rgba(239,169,59,.30),0 0 0 3px rgba(255,209,102,.32)}
 }
 
-/* ---------- Замок ---------- */
+/* ---------- Замок: карта регионов и счётчики ----------
+   На узком окне карта прокручивается горизонтально в палитре
+   игры: подписи регионов и цены остаются читаемыми. */
+.scr-castle{
+  overflow-x:auto;
+  scrollbar-width:thin;
+  scrollbar-color:var(--lav) var(--lav-soft);
+}
+.scr-castle::-webkit-scrollbar{height:6px}
+.scr-castle::-webkit-scrollbar-track{background:var(--lav-soft);border-radius:3px}
+.scr-castle::-webkit-scrollbar-thumb{background:var(--lav);border-radius:3px}
+.scr-castle::-webkit-scrollbar-thumb:hover{background:var(--lav-deep)}
 .scr-castle h2{color:var(--lav-deep)}
+.scr-castlemap{
+  display:block;
+  width:100%;
+  min-width:680px;
+  height:auto;
+  background:var(--panel);
+  border:var(--stroke) solid var(--lav-soft);
+  border-radius:var(--r-scene);
+  box-shadow:var(--shadow-panel);
+}
+.scr-castle-head{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+  min-width:680px;
+}
+.scr-castle-head h2{margin:0}
+.scr-castle-chip{
+  padding:6px 14px;
+  font-weight:700;
+  font-size:var(--fs-hint);
+  color:var(--ink);
+  background:var(--panel);
+  border:var(--stroke-hair) solid var(--lav-soft);
+  border-radius:var(--r-btn);
+  box-shadow:var(--shadow-panel);
+  white-space:nowrap;
+}
+.scr-castle-chip.gold{background:var(--gold);border-color:var(--ink)}
 .scr-pcard{background:linear-gradient(180deg,var(--panel),var(--cream))}
-.scr-princesses{align-items:start}
+.scr-princesses{align-items:start;min-width:680px}
+/* Только что спасённые замки «подпрыгивают» один раз. */
+.map-castle{transform-box:fill-box;transform-origin:50% 100%}
+.map-pop{animation:map-pop .7s var(--ease)}
+@keyframes map-pop{
+  0%{transform:scale(.7)}
+  55%{transform:scale(1.06)}
+  100%{transform:scale(1)}
+}
 
 /* ---------- Родителям ---------- */
 .scr-parents h2,.scr-parents h3{color:var(--lav-deep)}
@@ -287,4 +368,6 @@
   .chr-ogre[data-mood] .ogre-head,
   .chr-ogre[data-mood] .ogre-body{animation:none}
   .scr-screen>*{animation:none}
+  .map-pop{animation:none}
+  .trail-fill{transition:none}
 }
