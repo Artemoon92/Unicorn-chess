@@ -31,6 +31,11 @@
    • Плашка и состояние живут в шапке только на игровом экране:
      игра отдаёт их узлы через placeGameHud, экран прячет их
      места на остальных экранах.
+
+   Блок C (шестая правка):
+   • Кнопка звука — иконкой-эмодзи: начальный знак 🔊, дальше
+     состояние ведёт audio.syncBtn (🔊/🔇); data-state и title
+     прежние, стилизация выключенного состояния не меняется.
    ============================================================ */
 (function () {
 "use strict";
@@ -206,7 +211,9 @@ function buildShell() {
     nav.appendChild(b);
   });
   row1.appendChild(nav);
-  var snd = E("button", { class: "btn scr-sound", type: "button", text: "Звук: вкл" });
+  /* Кнопка звука — иконкой-эмодзи: начальный знак 🔊, дальше
+     состояние ведёт audio.syncBtn (🔊/🔇). */
+  var snd = E("button", { class: "btn scr-sound", type: "button", text: "🔊" });
   row1.appendChild(snd);
   bar.appendChild(row1);
   var row2 = E("div", { class: "scr-bar-row scr-bar-row2" });
