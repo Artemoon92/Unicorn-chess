@@ -2,13 +2,9 @@
    screens.css — экранная специфика и маскот. Шестой стиль.
    Настроения героя, оформление титула/замка/родителей,
    HUD-панели, входная анимация экранов.
-   Блок F:
-   • Карточка треугольника хода (.game-turn) в общей группе
-     с тропой: та же белая пилюля, что была у сердечек.
-   • Четвёртая тропа (эксперт) — золотая полоса сверху.
-   • HUD: три счётчика звёзд по цветам (.scr-stars-hud /
-     .scr-star-chip) вместо одной звезды.
-   • Карта замков: плашки трёх цветов (.scr-castle-chip.star-*).
+   Правка 0.4.7: карта замков на 7 колонок — минимальная ширина
+   полотна/шапки/ряда принцесс 840 (было 680 под 5 колонок).
+   Остальное — как в 0.4.6.
    ============================================================ */
 
 /* ---------- Герой: настроения и жизнь ---------- */
@@ -123,8 +119,7 @@
 }
 .scr-title-hero{width:200px}
 
-/* ---------- HUD игры ----------
-   Блок F: карточка треугольника хода — та же пилюля, что тропа. */
+/* ---------- HUD игры ---------- */
 .game-hearts,.game-trail,.game-turn{
   background:var(--panel);
   border:var(--stroke) solid var(--lav-soft);
@@ -134,7 +129,7 @@
 }
 .game-controls .btn{flex:0 1 auto}
 
-/* Блок F: три счётчика звёзд по цветам в шапке. */
+/* Три счётчика звёзд по цветам в шапке. */
 .scr-stars-hud{display:flex;gap:6px;align-items:center}
 .scr-star-chip{
   padding:6px 12px;
@@ -270,7 +265,8 @@
   50%{box-shadow:0 6px 0 rgba(239,169,59,.30),0 0 0 3px rgba(255,209,102,.32)}
 }
 
-/* ---------- Замок: карта регионов и счётчики ---------- */
+/* ---------- Замок: карта регионов и счётчики ----------
+   0.4.7: семь колонок — минимальная ширина 840. */
 .scr-castle{
   overflow-x:auto;
   scrollbar-width:thin;
@@ -284,7 +280,7 @@
 .scr-castlemap{
   display:block;
   width:100%;
-  min-width:680px;
+  min-width:840px;
   height:auto;
   background:var(--panel);
   border:var(--stroke) solid var(--lav-soft);
@@ -296,7 +292,7 @@
   align-items:center;
   gap:12px;
   flex-wrap:wrap;
-  min-width:680px;
+  min-width:840px;
 }
 .scr-castle-head h2{margin:0}
 .scr-castle-chip{
@@ -311,12 +307,11 @@
   white-space:nowrap;
 }
 .scr-castle-chip.gold{background:var(--gold);border-color:var(--ink)}
-/* Блок F: плашки трёх цветов звёзд на карте замков. */
 .scr-castle-chip.star-red{background:#FF5A5F;color:#fff;border-color:var(--ink)}
 .scr-castle-chip.star-blue{background:#4C8DFF;color:#fff;border-color:var(--ink)}
 .scr-castle-chip.star-green{background:#3DC96F;color:#fff;border-color:var(--ink)}
 .scr-pcard{background:linear-gradient(180deg,var(--panel),var(--cream))}
-.scr-princesses{align-items:start;min-width:680px}
+.scr-princesses{align-items:start;min-width:840px}
 .map-castle{transform-box:fill-box;transform-origin:50% 100%}
 .map-pop{animation:map-pop .7s var(--ease)}
 @keyframes map-pop{
