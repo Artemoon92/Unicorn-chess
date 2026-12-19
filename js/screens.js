@@ -1,8 +1,8 @@
 /* ============================================================
-   screens.js — оболочка и экраны (блок F + блок G, 0.4.16).
-   Блок G: панель «Производительность» у родителей (воркеры,
-   очередь, предгенерация, живая статистика пула), применение
-   сразу; pool.init() при старте оболочки. Остальное — 0.4.15.
+   screens.js — оболочка и экраны (блок F + блок G, 0.4.17).
+   0.4.17: в «Родителям» панель «Замер скорости» (bench.js).
+   Остальное — как в 0.4.16 (панель «Производительность»,
+   pool.init, меню «Задачи»/«Карта», 7 замков).
    ============================================================ */
 (function () {
 "use strict";
@@ -543,6 +543,7 @@ function scrParents() {
     w.appendChild(E("p", { class: "scr-note", text: m.title + ". " + m.goal + " " + U.modes.ogreGoal(m.id) }));
   });
   w.appendChild(perfBlock());
+  if (U.bench && U.bench.mountPanel) U.bench.mountPanel(w);
   var reset = E("button", { class: "btn danger", type: "button", text: "Сбросить прогресс" });
   var armed = false;
   on(reset, "click", function () {
