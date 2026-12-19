@@ -59,6 +59,9 @@
      Замер скорости: bench.js + screens 0.4.17 + css 0.4.9 — панель
      «Замер скорости» в «Родителям»: синхронно / воркер / из очереди,
      таблица прироста ×, холодный старт воркера.
+     pool 0.4.2: ёмкость очереди на ключ (режим+уровень+сторона),
+     prefetch обеих сторон — следующая задача любого цвета готова
+     и берётся из очереди почти мгновенно; clearQueue для замеров.
      Метки ниже — по числу правок каждого файла в раунде 0.4;
      этот index.html выдаётся один раз в конце блока правок. -->
 <script src="js/config.js?v=0.4.8"></script>
@@ -71,7 +74,7 @@
 <script src="vendor/js-chess-engine.js?v=0.4.0"></script>
 <script src="js/engine.js?v=0.4.1"></script>
 <script src="js/gen.js?v=0.4.4"></script>
-<script src="js/pool.js?v=0.4.1"></script>
+<script src="js/pool.js?v=0.4.2"></script>
 <script src="js/board.js?v=0.4.2"></script>
 <script src="js/fx.js?v=0.4.0"></script>
 <script src="js/game.js?v=0.4.11"></script>
