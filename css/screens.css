@@ -2,9 +2,8 @@
    screens.css — экранная специфика и маскот. Шестой стиль.
    Настроения героя, оформление титула/замка/родителей,
    HUD-панели, входная анимация экранов.
-   Правка 0.4.7: карта замков на 7 колонок — минимальная ширина
-   полотна/шапки/ряда принцесс 840 (было 680 под 5 колонок).
-   Остальное — как в 0.4.6.
+   0.4.8 (блок G): панель «Производительность» у родителей.
+   Остальное — как в 0.4.7 (карта замков 7 колонок, min-width 840).
    ============================================================ */
 
 /* ---------- Герой: настроения и жизнь ---------- */
@@ -265,8 +264,7 @@
   50%{box-shadow:0 6px 0 rgba(239,169,59,.30),0 0 0 3px rgba(255,209,102,.32)}
 }
 
-/* ---------- Замок: карта регионов и счётчики ----------
-   0.4.7: семь колонок — минимальная ширина 840. */
+/* ---------- Замок: карта регионов и счётчики ---------- */
 .scr-castle{
   overflow-x:auto;
   scrollbar-width:thin;
@@ -325,12 +323,49 @@
 .scr-note{font-size:var(--fs-hint);color:var(--text-soft);max-width:760px}
 .scr-parents .btn.danger{align-self:flex-start}
 
+/* ---------- Производительность (блок G) ---------- */
+.scr-perf{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  background:var(--panel);
+  border:var(--stroke) solid var(--lav-soft);
+  border-radius:var(--r-panel);
+  padding:14px;
+  box-shadow:var(--shadow-panel);
+}
+.scr-perf h3{margin:0;color:var(--lav-deep)}
+.scr-perf-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.scr-perf-label{
+  font-weight:700;
+  font-size:var(--fs-hint);
+  color:var(--text-soft);
+  min-width:180px;
+}
+.scr-perf-select{
+  padding:6px 10px;
+  border:var(--stroke-hair) solid var(--lav-soft);
+  border-radius:var(--r-btn);
+  background:var(--cream);
+  color:var(--ink);
+  font-weight:700;
+}
+.scr-perf-toggle{padding:6px 14px}
+.scr-perf-stats{
+  font-size:var(--fs-hint);
+  color:var(--text-soft);
+  background:var(--lav-soft);
+  border-radius:var(--r-btn);
+  padding:6px 10px;
+}
+
 /* ---------- Адаптив экранов ---------- */
 @media (max-width:900px){
   .scr-title-hero{width:160px}
   .game-hero{width:120px;height:136px}
   .game-hero .wrd-svg{height:104px}
   .scr-star-chip{font-size:11px;padding:4px 8px}
+  .scr-perf-label{min-width:140px}
 }
 @media (max-width:560px){
   .scr-title h1{font-size:24px}
