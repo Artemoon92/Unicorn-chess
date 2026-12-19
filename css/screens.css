@@ -2,8 +2,9 @@
    screens.css — экранная специфика и маскот. Шестой стиль.
    Настроения героя, оформление титула/замка/родителей,
    HUD-панели, входная анимация экранов.
-   0.4.8 (блок G): панель «Производительность» у родителей.
-   Остальное — как в 0.4.7 (карта замков 7 колонок, min-width 840).
+   0.4.9: стили панели «Замер скорости» (bench.js).
+   Остальное — как в 0.4.8 (панель «Производительность»,
+   карта замков 7 колонок min-width 840).
    ============================================================ */
 
 /* ---------- Герой: настроения и жизнь ---------- */
@@ -356,6 +357,59 @@
   color:var(--text-soft);
   background:var(--lav-soft);
   border-radius:var(--r-btn);
+  padding:6px 10px;
+}
+
+/* ---------- Замер скорости (bench.js) ---------- */
+.scr-bench{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  background:var(--panel);
+  border:var(--stroke) solid var(--lav-soft);
+  border-radius:var(--r-panel);
+  padding:14px;
+  box-shadow:var(--shadow-panel);
+}
+.scr-bench h3{margin:0;color:var(--lav-deep)}
+.scr-bench-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.scr-bench-prog{
+  font-size:var(--fs-hint);
+  color:var(--text-soft);
+  min-height:18px;
+}
+.scr-bench-table{
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  overflow-x:auto;
+  scrollbar-width:thin;
+  scrollbar-color:var(--lav) var(--lav-soft);
+}
+.scr-bench-table::-webkit-scrollbar{height:6px}
+.scr-bench-table::-webkit-scrollbar-track{background:var(--lav-soft);border-radius:3px}
+.scr-bench-table::-webkit-scrollbar-thumb{background:var(--lav);border-radius:3px}
+.scr-bench-table::-webkit-scrollbar-thumb:hover{background:var(--lav-deep)}
+.scr-bench-tr{
+  display:grid;
+  grid-template-columns:1.2fr 1.4fr 1.4fr .7fr 1fr;
+  gap:8px;
+  align-items:center;
+  padding:6px 10px;
+  border-radius:var(--r-btn);
+  background:var(--cream);
+  font-size:var(--fs-hint);
+  min-width:520px;
+}
+.scr-bench-th{
+  background:var(--lav-soft);
+  font-weight:700;
+  color:var(--lav-deep);
+}
+.scr-bench-x{font-weight:700;color:var(--guard)}
+.scr-bench-cold{
+  font-size:var(--fs-hint);
+  color:var(--text-soft);
   padding:6px 10px;
 }
 
