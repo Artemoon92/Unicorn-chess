@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="css/layout.css?v=0.4.11">
 <link rel="stylesheet" href="css/board.css?v=0.4.3">
 <link rel="stylesheet" href="css/ui.css?v=0.4.5">
-<link rel="stylesheet" href="css/screens.css?v=0.4.8">
+<link rel="stylesheet" href="css/screens.css?v=0.4.9">
 <link rel="stylesheet" href="css/fx.css?v=0.4.0">
 </head>
 <body>
@@ -29,6 +29,8 @@
      pool.js (блок G) после gen.js и до game.js: пул воркеров и
      очередь предгенерации; worker.js создаётся самим pool через
      new Worker("js/worker.js") и в index НЕ подключается.
+     bench.js (замер скорости) после achievements и до screens:
+     панель «Замер скорости» монтируется в «Родителям».
      Без воркеров (сбой/недоступность) pool считает синхронно.
 
      Метка ?v = 0.4.N, где N — сколько раз менялся ИМЕННО ЭТОТ файл
@@ -54,6 +56,9 @@
      предгенерация, настройки у родителей), fenlog 0.4.2 (all()),
      game 0.4.11 (асинхронный старт), screens 0.4.16 (панель
      «Производительность»), css 0.4.8. Нетбук: Авто=1 воркер, очередь 1.
+     Замер скорости: bench.js + screens 0.4.17 + css 0.4.9 — панель
+     «Замер скорости» в «Родителям»: синхронно / воркер / из очереди,
+     таблица прироста ×, холодный старт воркера.
      Метки ниже — по числу правок каждого файла в раунде 0.4;
      этот index.html выдаётся один раз в конце блока правок. -->
 <script src="js/config.js?v=0.4.8"></script>
@@ -74,7 +79,8 @@
 <script src="js/rewards.js?v=0.4.4"></script>
 <script src="js/wardrobe.js?v=0.4.5"></script>
 <script src="js/achievements.js?v=0.4.4"></script>
-<script src="js/screens.js?v=0.4.16"></script>
+<script src="js/bench.js?v=0.4.1"></script>
+<script src="js/screens.js?v=0.4.17"></script>
 <script src="js/main.js?v=0.4.0"></script>
 </body>
 </html>
