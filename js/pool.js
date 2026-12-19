@@ -1,15 +1,13 @@
 /* ============================================================
-   pool.js — пул воркеров и очередь задач (блок G, пункты 1+3).
-   Настройки (ключ unicorn-rescue-perf): workers "auto"|1|2|3,
-   queue 0|1|2 (глубина очереди готовых задач), pregen true|false.
-   auto = max(1, min(2, hardwareConcurrency−1)): на нетбуке
-   ASUS 1225B (2 ядра) = 1 воркер, второе ядро — интерфейсу.
-   Запасной путь: если воркер недоступен/ошибся/не ответил за
-   таймаут — счёт синхронно U.gen.makeTask в главном потоке.
-   Журнал used передаётся воркеру из главной (fenlog.all).
-   API: init, request(mode,level,seed,side)→Promise<task>,
-   take(mode,level,side)→task|null, prefetch(mode,level,side),
-   setConfig/getConfig, stats, available.
+   pool.js — пул воркеров и очередь задач (блок G, 0.4.2).
+   0.4.2: ёмкость очереди считается ОТДЕЛЬНО на каждый ключ
+   (режим+уровень+сторона); prefetch заполняет ОБЕ стороны
+   текущего режима, поэтому следующая задача (любого цвета)
+   всегда готова и берётся из очереди почти мгновенно.
+   Раньше ёмкость тратилась на чужие ключи и «из очереди» не
+   срабатывало. Добавлен clearQueue для изоляции замеров.
+   Настройки: workers auto|1|2|3 (auto=min(2,ядра−1)), queue 0|1|2
+   (на ключ), pregen. Запасной синхронный путь при сбое воркера.
    ============================================================ */
 (function () {
 "use strict";
@@ -22,7 +20,7 @@ var conf = { workers: "auto", queue: 1, pregen: true };
 var workers = [];
 var waitQueue = [];
 var readyQueue = [];
-var inflightPrefetch = 0;
+var inflight = {};
 var seq = 0;
 var workersAvailable = false;
 
@@ -55,6 +53,16 @@ function usedList() {
 function syncMake(mode, level, seed, side) {
   return U.gen.makeTask(mode, level, seed, side);
 }
+function oppSide(s) { return s === CFG.SIDE_U ? CFG.SIDE_O : CFG.SIDE_U; }
+function key(mode, level, side) { return mode + "|" + level + "|" + side; }
+function countKey(mode, level, side) {
+  var n = 0;
+  for (var i = 0; i < readyQueue.length; i++) {
+    var q = readyQueue[i];
+    if (q.mode === mode && q.level === level && q.side === side) n++;
+  }
+  return n;
+}
 
 /* ---------- Воркеры ---------- */
 function spawn() {
@@ -70,9 +78,10 @@ function spawn() {
     if (m.type === "task" && rec.current && m.id === rec.current.id) {
       clearTimeout(rec.timer); rec.timer = 0;
       var cb = rec.current.cb;
+      var lm = rec.lastMode, ll = rec.lastLevel, ls = rec.lastSeed, sd = rec.lastSide;
       rec.current = null; rec.busy = false;
       if (m.task) cb(m.task);
-      else cb(syncMake(rec.lastMode, rec.lastLevel, rec.lastSeed, rec.lastSide));
+      else cb(syncMake(lm, ll, ls, sd));
       drain();
     }
   };
@@ -100,7 +109,7 @@ function rebuild() {
   workers = [];
   waitQueue = [];
   readyQueue = [];
-  inflightPrefetch = 0;
+  inflight = {};
   var n = desiredCount();
   workersAvailable = true;
   for (var i = 0; i < n; i++) {
@@ -172,18 +181,28 @@ function take(mode, level, side) {
   }
   return null;
 }
-function prefetch(mode, level, side) {
+/* Ёмкость на ключ; заполняем обе стороны текущего режима. */
+function fillKey(mode, level, side) {
   if (!conf.pregen || conf.queue <= 0) return;
-  while (readyQueue.length + inflightPrefetch < conf.queue) {
-    inflightPrefetch++;
+  var k = key(mode, level, side);
+  while (countKey(mode, level, side) + (inflight[k] || 0) < conf.queue) {
+    inflight[k] = (inflight[k] || 0) + 1;
     request(mode, level, util.randSeed(), side).then(function (t) {
-      inflightPrefetch--;
+      inflight[k] = Math.max(0, (inflight[k] || 0) - 1);
       readyQueue.push({ mode: mode, level: level, side: side, task: t });
     });
   }
 }
+function prefetch(mode, level, side) {
+  fillKey(mode, level, side);
+  fillKey(mode, level, oppSide(side));
+}
+function clearQueue() {
+  readyQueue = [];
+  inflight = {};
+}
 
-/* ---------- Настройки /生命周期 ---------- */
+/* ---------- Настройки / lifecycle ---------- */
 function setConfig(patch) {
   if (patch.workers === "auto" || patch.workers === 1 || patch.workers === 2 || patch.workers === 3) conf.workers = patch.workers;
   if (patch.queue === 0 || patch.queue === 1 || patch.queue === 2) conf.queue = patch.queue;
@@ -209,6 +228,7 @@ function init() {
 
 U.pool = {
   init: init, request: request, take: take, prefetch: prefetch,
+  clearQueue: clearQueue,
   setConfig: setConfig, getConfig: getConfig, stats: stats,
   available: available, syncMake: syncMake
 };
