@@ -1,9 +1,8 @@
 /* ============================================================
-   screens.js — оболочка и экраны (блок F, правка 0.4.15).
-   • Меню: «Карта»→«Задачи» (тропы), «Замок»→«Карта» (замки).
-   • Карта замков на 7 регионов: Лесной, Морской, Горный, Снежный,
-     Лавовый, Цветочный, Конфетный; маршрут через все семь.
-   Остальное — как в 0.4.14 (не мутируем замороженный конфиг).
+   screens.js — оболочка и экраны (блок F + блок G, 0.4.16).
+   Блок G: панель «Производительность» у родителей (воркеры,
+   очередь, предгенерация, живая статистика пула), применение
+   сразу; pool.init() при старте оболочки. Остальное — 0.4.15.
    ============================================================ */
 (function () {
 "use strict";
@@ -466,6 +465,60 @@ function scrCastle() {
   }
   return { el: w };
 }
+
+/* ---------- Панель производительности (блок G) ---------- */
+function perfBlock() {
+  var box = E("div", { class: "scr-perf" });
+  box.appendChild(E("h3", { text: "Производительность" }));
+  box.appendChild(E("p", { class: "scr-note", text: "Задачи считает фоновый поток, чтобы доска не замирала. На слабом устройстве (нетбук) оставь «Авто» и очередь 1: одно ядро считает, второе рисует." }));
+  var conf = U.pool.getConfig();
+  var statsLine = E("div", { class: "scr-perf-stats" });
+  function refreshStats() {
+    var s = U.pool.stats();
+    statsLine.textContent = "Потоков: " + s.workers + (s.available ? "" : " (запасной счёт)") +
+      " · занято: " + s.busy + " · готово в очереди: " + s.ready +
+      " · ждут: " + s.waiting;
+  }
+  function row(labelText, control) {
+    var r = E("div", { class: "scr-perf-row" });
+    r.appendChild(E("span", { class: "scr-perf-label", text: labelText }));
+    r.appendChild(control);
+    box.appendChild(r);
+    return r;
+  }
+  var selW = E("select", { class: "scr-perf-select" });
+  [["auto", "Авто"], ["1", "1"], ["2", "2"], ["3", "3"]].forEach(function (o) {
+    selW.appendChild(E("option", { value: o[0], text: o[1] }));
+  });
+  selW.value = String(conf.workers);
+  on(selW, "change", function () {
+    U.pool.setConfig({ workers: selW.value === "auto" ? "auto" : +selW.value });
+    refreshStats();
+  });
+  row("Потоков", selW);
+  var selQ = E("select", { class: "scr-perf-select" });
+  [["0", "0"], ["1", "1"], ["2", "2"]].forEach(function (o) {
+    selQ.appendChild(E("option", { value: o[0], text: o[1] }));
+  });
+  selQ.value = String(conf.queue);
+  on(selQ, "change", function () {
+    U.pool.setConfig({ queue: +selQ.value });
+    refreshStats();
+  });
+  row("Очередь готовых задач", selQ);
+  var btnP = E("button", { class: "btn scr-perf-toggle", type: "button" });
+  function paintP() { btnP.textContent = "Предгенерация: " + (U.pool.getConfig().pregen ? "вкл" : "выкл"); }
+  paintP();
+  on(btnP, "click", function () {
+    U.pool.setConfig({ pregen: !U.pool.getConfig().pregen });
+    paintP(); refreshStats();
+  });
+  row("Считать заранее", btnP);
+  box.appendChild(statsLine);
+  refreshStats();
+  return box;
+}
+
 function scrParents() {
   var st = U.save.state, s = st.stats;
   var acc = s.moves ? Math.round(s.safe / s.moves * 100) : 0;
@@ -489,6 +542,7 @@ function scrParents() {
   U.modes.list.forEach(function (m) {
     w.appendChild(E("p", { class: "scr-note", text: m.title + ". " + m.goal + " " + U.modes.ogreGoal(m.id) }));
   });
+  w.appendChild(perfBlock());
   var reset = E("button", { class: "btn danger", type: "button", text: "Сбросить прогресс" });
   var armed = false;
   on(reset, "click", function () {
@@ -568,6 +622,7 @@ function init(root) {
   app = root;
   gameHost = E("div", { class: "scr-gamehost" });
   buildShell();
+  if (U.pool && U.pool.init) U.pool.init();
   U.game.setHooks({
     solved: function () { updateHud(); gameMood("joy", true); },
     blunder: function () { updateHud(); gameMood("sad", true); }
