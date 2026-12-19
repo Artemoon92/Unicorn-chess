@@ -1,15 +1,10 @@
 /* ============================================================
-   game.js — игровой цикл (блок F, правка 0.4.10).
-   Исправлено относительно 0.4.9:
-   • solved(): «решено» и уровень тропы растут ТОЛЬКО при
-     завершении задачи (внутри !mid), а не на каждом шаге
-     многоходовой задачи.
-   • advanceStep(): на время анимации ответа огра доска неактивна
-     (фаза anim), включается только после ответа — ребёнок не
-     может походить, пока огр ходит.
-   Остальное — как в 0.4.9: возврат к исходной позиции после
-   наказания/«не цель», обе стороны, треугольник, одна кнопка,
-   приём по оценке, цветные звёзды, тропа до сундука, журнал.
+   game.js — игровой цикл (блок F + блок G, правка 0.4.11).
+   Блок G: старт задачи через pool.take (готовая из очереди) или
+   pool.request (воркер); фаза "load" на время счёта, доска неактивна;
+   после применения — pool.prefetch для следующей задачи. Токен
+   старта отсекает устаревшие ответы. Запасной синхронный путь
+   внутри pool. Остальное — как в 0.4.10.
    ============================================================ */
 (function () {
 "use strict";
@@ -34,6 +29,7 @@ var heroApi = null, heroTimer = 0;
 var ogreApi = null, ogreTimer = 0;
 var mql = null, mqlFn = null;
 var colorHist = [];
+var startSeq = 0;
 
 function later(fn, ms) { var id = setTimeout(fn, ms); timers.push(id); return id; }
 function clearTimers() { timers.forEach(clearTimeout); timers.length = 0; }
@@ -89,18 +85,9 @@ function pickColor() {
   return Math.random() < 0.5 ? U_ : O_;
 }
 
-/* ---------- Задача ---------- */
-function start(mode, level, seed) {
-  clearTimers();
-  if (ogreApi) ogreApi.setMood("idle");
-  ogreTimer = 0;
-  mode = mode || U.save.state.currentMode;
-  level = level || (U.save.state.modes[mode] || { level: 1 }).level;
-  seed = seed == null ? util.randSeed() : seed;
-  var side = pickColor();
-  var base = mode;
-  if (mode === "expert") base = U.modes.pickBase(util.rng(seed));
-  task = U.gen.makeTask(base, level, seed, side);
+/* ---------- Применение готовой задачи ---------- */
+function applyTask(t, mode, base, side) {
+  task = t;
   task.mode = mode;
   task.expert = (mode === "expert");
   task.baseMode = base;
@@ -129,6 +116,38 @@ function start(mode, level, seed) {
     say(START[base] || START.develop);
   }
   syncNext();
+  if (U.pool && U.pool.prefetch) U.pool.prefetch(base, task.level, side);
+}
+
+/* ---------- Задача ---------- */
+function start(mode, level, seed) {
+  clearTimers();
+  if (ogreApi) ogreApi.setMood("idle");
+  ogreTimer = 0;
+  mode = mode || U.save.state.currentMode;
+  level = level || (U.save.state.modes[mode] || { level: 1 }).level;
+  seed = seed == null ? util.randSeed() : seed;
+  var side = pickColor();
+  var base = mode;
+  if (mode === "expert") base = U.modes.pickBase(util.rng(seed));
+  var mySeq = ++startSeq;
+  var ready = (U.pool && U.pool.take) ? U.pool.take(base, level, side) : null;
+  if (ready) {
+    applyTask(ready, mode, base, side);
+    return;
+  }
+  if (!U.pool || !U.pool.request) {
+    applyTask(U.gen.makeTask(base, level, seed, side), mode, base, side);
+    return;
+  }
+  phase = "load";
+  syncNext();
+  board.setInteractive(false);
+  say("Готовлю задачу…");
+  U.pool.request(base, level, seed, side).then(function (t) {
+    if (mySeq !== startSeq) return;
+    applyTask(t, mode, base, side);
+  });
 }
 /* Возврат ритуала И перерисовка исходной позиции задачи. */
 function resetRitual() {
@@ -144,7 +163,7 @@ function resetRitual() {
 
 /* ---------- Ввод доски ---------- */
 function onCell(i) {
-  if (phase === "anim" || phase === "reward" || !task) return;
+  if (phase === "anim" || phase === "reward" || phase === "load" || !task) return;
   var p = task.pos.b[i];
   if (p && p.s === task.side) { selectPiece(i); return; }
   if (selected >= 0) {
@@ -162,7 +181,7 @@ function selectPiece(i) {
 
 /* ---------- Подсказка ---------- */
 function kitty() {
-  if (!kittyOpen || !task || phase === "anim" || phase === "reward") return;
+  if (!kittyOpen || !task || phase === "anim" || phase === "reward" || phase === "load") return;
   if (kittyShown) {
     board.threats(null);
     kittyShown = false;
@@ -214,7 +233,6 @@ function solved(e, m) {
       s.eaten++; s.stats.captures++;
       if (!e.victimGuarded && !e.moverAttacked) s.stats.safeCaps++;
     }
-    /* 0.4.10: «решено» и уровень — только при завершении задачи. */
     if (!mid) {
       var md = s.modes[task.mode];
       md.solved++;
@@ -254,7 +272,6 @@ function advanceStep(st) {
   if (U.fenlog) U.fenlog.add(C.toFen(task.pos));
   resetRitual();
   if (st.reply) {
-    /* 0.4.10: пока огр отвечает, доска неактивна. */
     phase = "anim";
     board.setInteractive(false);
     syncNext();
