@@ -1,5 +1,9 @@
 /* ============================================================
-   modes.js — каталог троп и правила приёма (блок F, 0.4.2).
+   modes.js — каталог троп и правила приёма (блок F, 0.4.3).
+   0.5.0 (чистка E): убран мёртвый ramp() — таблица DIFF_RAMP
+   не использовалась с блока F; уровень растёт от solved в
+   game.js, тематика хода проверяется в gen.js. Каталог и приём
+   без изменений.
    0.4.2 (правка развития по отзыву ребёнка): в развитии цель =
    ТЕМАТИЧЕСКИЙ ход (вывод коня/слона к центру, центральная пешка).
    Прочие безопасные ходы — «не цель» с объяснением причины, а не
@@ -112,14 +116,10 @@ function classify(task, m, e) {
   return { kind: "safe", msg: safeMsg(task, m) };
 }
 function hint(task) { return task.hint || null; }
-function ramp(level) {
-  var r = CFG.DIFF_RAMP;
-  return r[Math.max(0, Math.min(r.length - 1, (level || 1) - 1))];
-}
 
 U.modes = {
   list: LIST, BASE: BASE, get: get, isUnlocked: isUnlocked,
   unlockedList: unlockedList, pickBase: pickBase, classify: classify,
-  hint: hint, ramp: ramp, ogreGoal: ogreGoal
+  hint: hint, ogreGoal: ogreGoal
 };
 })();
