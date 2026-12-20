@@ -1,5 +1,10 @@
 /* ============================================================
-   screens.js — оболочка и экраны (блок F + блок G, 0.4.17).
+   screens.js — оболочка и экраны (блок F + блок G, 0.5.0).
+   0.5.0 (чистка E, раунд 0.5): убрана пустышка gameMood (звала
+   несуществующую U.game.mood) и мёртвое подмигивание (таймер
+   winkTimer/startWink/stopWink). Настроения героя меняются внутри
+   game.js — поведение не изменилось. Запасная векторная сцена
+   (sceneSvg/catGlyph) оставлена как страховка.
    0.4.17: в «Родителям» панель «Замер скорости» (bench.js).
    Остальное — как в 0.4.16 (панель «Производительность»,
    pool.init, меню «Задачи»/«Карта», 7 замков).
@@ -14,7 +19,6 @@ var app = null, screenEl = null, hudStars = null, hudStarEls = {}, navBtns = {};
 var currentId = null, currentApi = null;
 var gameHost = null, gameMounted = false, gameT0 = 0;
 var gameHeroApi = null;
-var winkTimer = 0;
 var toastBox = null;
 var ctxSlot = null, statusSlot = null;
 
@@ -281,22 +285,6 @@ function ensureGameHero() {
   slot.textContent = "";
   gameHeroApi = U.wardrobe.mountHero(slot, "idle");
   if (U.game && U.game.setHeroApi) U.game.setHeroApi(gameHeroApi);
-}
-function gameMood(m, back) {
-  if (U.game && U.game.mood) U.game.mood(m, back);
-}
-
-/* ---------- Подмигивание ---------- */
-function startWink() {
-  stopWink();
-  winkTimer = setInterval(function () {
-    if (currentId !== "game") return;
-    var st = U.game && U.game.state ? U.game.state() : null;
-    if (st && st.phase === "idle") gameMood("wink", true);
-  }, 7000);
-}
-function stopWink() {
-  if (winkTimer) { clearInterval(winkTimer); winkTimer = 0; }
 }
 
 /* ---------- Панель ---------- */
@@ -575,7 +563,6 @@ function wrapApi(fn) {
 
 /* ---------- Навигация ---------- */
 function leaveGameTime() {
-  stopWink();
   if (currentId === "game" && gameT0) {
     var sec = Math.round((util.now() - gameT0) / 1000);
     gameT0 = 0;
@@ -596,8 +583,6 @@ function show(id) {
     }
     screenEl.appendChild(gameHost);
     ensureGameHero();
-    gameMood("idle");
-    startWink();
     gameT0 = util.now();
     var st = U.save.state;
     if (!U.game.state().task) {
@@ -625,8 +610,8 @@ function init(root) {
   buildShell();
   if (U.pool && U.pool.init) U.pool.init();
   U.game.setHooks({
-    solved: function () { updateHud(); gameMood("joy", true); },
-    blunder: function () { updateHud(); gameMood("sad", true); }
+    solved: function () { updateHud(); },
+    blunder: function () { updateHud(); }
   });
   U.achievements.setOnUnlock(function (a) {
     toast("Награда: " + a.title + (a.tierName ? " — " + a.tierName + "!" : "!"));
