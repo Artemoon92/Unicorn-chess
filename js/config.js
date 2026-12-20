@@ -5,6 +5,12 @@
    от других файлов не зависит. Изменяемые настройки игрока
    (звук, прогресс) живут в save.js, не здесь.
 
+   0.5.0 (чистка E, раунд 0.5): VERSION = 0.5.0. Убраны мёртвые
+   константы: HEARTS_PER_TASK, HEART_BREAK_MS, GHOST_PULSE_MS,
+   MISSION_TASKS_MIN/MAX, DECO_MILESTONES, DIFF_RAMP,
+   GEN_MAX_ATTEMPTS/GEN_MAX_CANDIDATES/GEN_BANK_FALLBACK.
+   Каталог предметов, замки, достижения — без изменений.
+
    Блок F (шахматы + прогресс), правка 0.4.8:
    • Семь замков: Лесной, Морской, Горный, Снежный, Лавовый,
      Цветочный, Конфетный. Сумма порогов на цвет прежняя (78),
@@ -20,7 +26,7 @@
 window.U = window.U || {};
 var CFG = {
   /* ---------- Версия и сохранение ---------- */
-  VERSION: "0.4.0",
+  VERSION: "0.5.0",
   SAVE_KEY: "unicorn-rescue-save",
   SAVE_SCHEMA: 3,
   /* ---------- Шахматы ---------- */
@@ -37,7 +43,6 @@ var CFG = {
   PAWN_HOME: { u: 6, o: 1 },
   PAWN_DIR: { u: -1, o: 1 },
   /* ---------- Подсказка ---------- */
-  HEARTS_PER_TASK: 3,             // мёртв с блока F: удаление в E
   HINT_AFTER_ERRORS: 2,
   HINT_ALWAYS_FREE: true,
   /* ---------- Перебор и приём ходов ---------- */
@@ -52,11 +57,8 @@ var CFG = {
   TRAIL_MIN: 0,
   STEP_SOLVED: 1,
   STEP_BLUNDER: 0,
-  MISSION_TASKS_MIN: 6,           // мёртв с блока F
-  MISSION_TASKS_MAX: 8,           // мёртв с блока F
   /* ---------- Сундук и предметы ---------- */
   CHEST_RARITY_CHANCE: { common: 0.75, rare: 0.20, special: 0.05 },
-  DECO_MILESTONES: [5, 15, 30],   // мёртв с блока F
   /* ---------- Карта замков (0.4.8: семь замков) ----------
      Строгий маршрут; замок открывается при наборе нужного
      количества КАЖДОГО цвета, без списания. Предметов не даёт.
@@ -92,21 +94,6 @@ var CFG = {
   HUNT_STEP3_LEVEL: 6,
   DEVELOP_STEP2_LEVEL: 5,
   SHIELD_STEP2_LEVEL: 5,
-  /* ---------- Ручки сложности (вестигиаль) ---------- */
-  DIFF_RAMP: [
-    { pieces: 8,  traps: 1, guard: false, sneaky: false },
-    { pieces: 9,  traps: 1, guard: false, sneaky: false },
-    { pieces: 10, traps: 2, guard: false, sneaky: false },
-    { pieces: 12, traps: 2, guard: true,  sneaky: false },
-    { pieces: 13, traps: 2, guard: true,  sneaky: true  },
-    { pieces: 14, traps: 3, guard: true,  sneaky: true  },
-    { pieces: 16, traps: 3, guard: true,  sneaky: true  },
-    { pieces: 18, traps: 3, guard: true,  sneaky: true  }
-  ],
-  /* ---------- Генератор ---------- */
-  GEN_MAX_ATTEMPTS: 300,
-  GEN_MAX_CANDIDATES: 40,
-  GEN_BANK_FALLBACK: true,
   /* ---------- Огр ---------- */
   OGRE_DELAY_MIN_MS: 500,
   OGRE_DELAY_MAX_MS: 1000,
@@ -125,8 +112,6 @@ var CFG = {
   /* ---------- Длительности анимаций ---------- */
   MOVE_MS: 180,
   CAPTURE_MS: 220,
-  GHOST_PULSE_MS: 1200,           // мёртв: удаление в E
-  HEART_BREAK_MS: 500,            // мёртв: удаление в E
   CHEST_OPEN_MS: 900,
   /* ---------- Звук ---------- */
   SOUND_DEFAULT_ON: true,
