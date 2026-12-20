@@ -1,7 +1,9 @@
 /* ============================================================
    fx.css — слой эффектов и обратная связь. Шестой стиль.
    Canvas-частицы (js/fx.js), появление и жизнь SVG-сундука,
-   кольцо награды, пульс готовности, отклик сердечка.
+   кольцо награды, пульс готовности.
+   0.5.0 (чистка E, раунд 0.5): убран мёртвый отклик сердечка
+   (.game-hearts, .heart.off, fx-heart-out) — сердечек нет с блока F.
    ============================================================ */
 
 /* ---------- Слой частиц ---------- */
@@ -68,14 +70,6 @@
   50%{transform:translateY(-2px) scale(1.03)}
 }
 
-/* ---------- Отклик на потерю сердечка ---------- */
-.game-hearts{transition:box-shadow var(--dur-fast) var(--ease)}
-.heart.off{animation:fx-heart-out .4s var(--ease)}
-@keyframes fx-heart-out{
-  from{transform:scale(1.25);color:var(--danger)}
-  to{transform:scale(.82)}
-}
-
 /* ---------- Уважение к reduced-motion ---------- */
 /* Частицы и декоративное движение выключаются целиком;
    игровая логика и подсветки доски остаются полностью рабочими. */
@@ -83,5 +77,5 @@
   .fx-canvas{display:none}
   .game-chest,.chest-art,.chest-msg,
   .chest-item:not(:empty)::after,
-  .btn.go:not(:disabled),.heart.off{animation:none}
+  .btn.go:not(:disabled){animation:none}
 }
