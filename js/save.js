@@ -4,6 +4,11 @@
    Ссылка U.save.state стабильна: load/reset не заменяют объект.
    Мутации только через U.save.update(fn).
 
+   0.5.0 (чистка E, раунд 0.5): убран мёртвый deco.worn —
+   старый список ношения, не используется с блока F (ношение
+   живёт в anchors/free). Схема 3 не меняется: лишний ключ из
+   старых сейвов не переносится и уходит при ближайшей записи.
+
    Блок F (схема 3, тестовый слом сейвов разрешён):
    • stars — объект трёх цветов {red, blue, green}, только копится.
      Никаких starsEarned/кошелька: сумма цветов и есть «заработано».
@@ -55,7 +60,6 @@
     });
     return {
       unlocked: [],
-      worn: [],                     // старый список ношения, мёртв до E
       anchors: anchors,
       free: free
     };
@@ -160,7 +164,7 @@
     ["red", "blue", "green"].forEach(function (k) {
       var v = state.stars[k];
       if (typeof v !== "number" || !isFinite(v) || v < 0) state.stars[k] = 0;
-      state.stars[k] = Math.floor(state.stars[k]);
+      state.stars[k] = Math.floor(v);
     });
     if (typeof state.trail !== "number" || !isFinite(state.trail)) state.trail = 0;
     state.trail = Math.max(CFG.TRAIL_MIN, Math.min(CFG.TRAIL_LENGTH, Math.floor(state.trail)));
