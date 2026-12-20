@@ -1,306 +1,289 @@
 ============================================================
-files-guide.txt — карта файлов и контрактов. Раунд 0.4 (блок F
-и правки 0.4.9–0.4.15, gen 0.4.2–0.4.4, wardrobe 0.4.5).
-Читать ПЕРЕД правкой любого файла: что файл отдаёт, что берёт,
-какие условия нельзя нарушать.
+files-guide.txt — карта файлов и контрактов. Раунд 0.4.
+Итог этого чата: движок/качество (gen 0.4.5, modes 0.4.2)
+поверх F + G (воркеры/очередь pool 0.4.2) + замер (bench 0.4.1).
+Арт замков (screens 0.4.18 / css 0.4.10) и чистка (блок E)
+ВЫНЕСЕНЫ в следующий чат — см. HANDOFF.md. Здесь карта
+векторная (screens 0.4.17, css 0.4.9).
+Читать ПЕРЕД правкой любого файла.
 ============================================================
 
 0. КАК ЧИТАТЬ
-   Раздел 2 — порядок подключения, менять нельзя.
-   Раздел 3 — платформенные инварианты.
-   Раздел 4 — контракты по файлам.
-   Раздел 6 — версионирование и текущие метки.
-   Раздел 7 — мёртвый код перед чисткой (блок E).
-   Раздел 8 — грабли.
-   Раздел 9 — план: E (чистка), G (воркеры, по согласованию), Э12.
+   §2 порядок подключения (менять нельзя).
+   §3 платформенные инварианты.
+   §4 контракты по файлам.
+   §6 версионирование и текущие метки.
+   §7 мёртвый код (блок E, вынесен).
+   §8 грабли.
+   §9 план следующего чата.
+   §10 приёмка и проверка без слива лимитов.
 
-1. ИНВЕНТАРЬ (27 файлов игры)
+1. ИНВЕНТАРЬ (29 файлов игры)
    index ................ index.html
    css (7) .............. tokens base layout board ui screens fx
-   js (18) .............. config fenlog util characters save audio
-                          chess engine gen board fx game modes
-                          rewards wardrobe achievements screens main
+   js (20) .............. config fenlog util characters save audio
+                          chess engine gen pool board fx game modes
+                          rewards wardrobe achievements bench screens main
    vendor (1) ........... js-chess-engine.js
-   Документация вне счёта: README.md, files-guide.txt.
-   Растр: img/siege.jpg (задник). Тесты (tests/) в релиз не входят.
+   worker.js ............ создаётся pool через new Worker, в index НЕ
+                          подключается (итого js-файлов 21, из них 20 в index).
+   Документация: README.md, files-guide.txt, HANDOFF.md.
+   Растр: img/siege.jpg. Тесты tests/selftest.js в релиз НЕ входят.
+   Будущий растр (отдельный чат): img/castles/<region>.png ×7.
 
 2. ПОРЯДОК ПОДКЛЮЧЕНИЯ (менять нельзя)
    CSS: tokens, base, layout, board, ui, screens, fx
    JS:  config, fenlog, util, characters, save, audio, chess,
-        vendor/js-chess-engine, engine, gen, board, fx, game,
-        modes, rewards, wardrobe, achievements, screens, main
-   fenlog сразу после config (зависит только от config).
-   characters после util (рисунки кота/огра). engine после chess
-   и vendor; gen после engine. При правке файла поднимать ?v.
+        vendor/js-chess-engine, engine, gen, pool, board, fx, game,
+        modes, rewards, wardrobe, achievements, bench, screens, main
+   fenlog сразу после config; characters после util; engine после
+   chess+vendor; gen после engine; pool после gen и до game; bench
+   после achievements и до screens. При правке файла поднимать ?v.
 
 3. ПЛАТФОРМЕННЫЕ ИНВАРИАНТЫ
    - Один глобальный U, обычные <script>, без ES-модулей/fetch/сборки.
-     Работает с file:// и с GitHub Pages (пути относительные).
-   - Один canvas (#fx), один rAF (только при активных частицах),
-     один AudioContext. Второй не плодить.
-   - Без WebGL и без SVG-фильтров размытия.
+     Работает с file:// и с Pages (пути относительные).
+   - Один canvas (#fx), один rAF (только при активных частицах), один
+     AudioContext. Без WebGL и без SVG-фильтров размытия.
    - Арт векторный; звук процедурный WebAudio.
    - Игровые подписки через util.on (offAll при смене экрана);
      постоянные (beforeunload, visibilitychange, навигация) нативно.
    - Инлайн-transform не назначать узлу с CSS-анимацией того же свойства.
    - Семантика: угроза #FF5A5F, защита #3DC96F; звёзды red #FF5A5F,
      blue #4C8DFF, green #3DC96F.
-   - Web Worker пока НЕ используется (Chrome блокирует с file://);
-     генерация синхронна. Воркеры — блок G, с синхронным запасным путём.
+   - Воркеры используются на https (Pages); с file:// Chrome блокирует →
+     pool считает синхронно (запасной путь). SharedArrayBuffer НЕ
+     используем (нужны COOP/COEP, Pages не отдаёт); только message-passing.
    - CFG глубоко заморожен: НЕ мутировать объекты CFG в рантайме.
+   - Ключи: сейв unicorn-rescue-save (схема 3), журнал
+     unicorn-rescue-fenlog (лимит 500), настройки unicorn-rescue-perf.
 
 4. КОНТРАКТЫ ПО ФАЙЛАМ
 
 --- js/config.js (0.4.8) ---
-   U.config, только данные, deepFreeze. VERSION "0.4.0".
-   SAVE_KEY unicorn-rescue-save, SAVE_SCHEMA 3.
-   Шахматы: BOARD_SIZE 8, SIDE_U "u", SIDE_O "o", PIECES, PIECE_NAMES,
-     PIECE_VALUE, PROMOTE_TO "Q", PAWN_HOME, PAWN_DIR.
-   Подсказка: HINT_AFTER_ERRORS 2, HINT_ALWAYS_FREE true.
-   Перебор: SEARCH_DEPTH 3, SEARCH_MARGIN 0.5.
-   Звёзды: STAR_COLOR {develop:red, hunt:blue, shield:green},
-     STAR_HEX, STAR_COLOR_NAMES.
-   Тропа: TRAIL_LENGTH 5 (до сундука), TRAIL_MIN 0, STEP_SOLVED 1,
-     STEP_BLUNDER 0.
-   Сундук: CHEST_RARITY_CHANCE {common:.75, rare:.20, special:.05}.
-   Замки: CASTLE_REGIONS 7 (forest sea mountain snow lava flower candy),
-     CASTLES 7 с need{red,blue,green} = 2/5/8/11/14/18/20 (сумма 78).
-   Режимы: MODE_IDS [develop,hunt,shield,expert], LEVELS_PER_MODE 8,
-     LEVEL_TASKS 7, MODE_UNLOCK {shield:null, expert:{castle:1}}.
-   Шаги: HUNT_STEP2_LEVEL 4, HUNT_STEP3_LEVEL 6,
-     DEVELOP_STEP2_LEVEL 5, SHIELD_STEP2_LEVEL 5.
-   Огр: OGRE_DELAY_MIN/MAX 500/1000, OGRE_THREAT_CHANCE .25,
-     OGRE_VAR_RANDOM .25, OGRE_VAR_WEAK .15.
-   Журнал: FENLOG_KEY unicorn-rescue-fenlog, FENLOG_LIMIT 500.
-   Эффекты: DPR_CAP 2, PARTICLES_MAX 300, CONFETTI_COUNT 120,
-     FX_MIN_FRAME_MS 16, ALLOW_SVG_FILTERS false.
-   Длительности: MOVE_MS 180, CAPTURE_MS 220, CHEST_OPEN_MS 900.
-   Звук: SOUND_DEFAULT_ON true, MASTER_VOLUME 0.6.
+   U.config, deepFreeze, только данные. VERSION "0.4.0".
+   SAVE_SCHEMA 3. Шахматы: BOARD_SIZE 8, SIDE_U/O, PIECES, PIECE_NAMES,
+   PIECE_VALUE, PROMOTE_TO Q, PAWN_HOME/DIR.
+   Подсказка HINT_AFTER_ERRORS 2, HINT_ALWAYS_FREE true.
+   Перебор SEARCH_DEPTH 3, SEARCH_MARGIN 0.5.
+   Звёзды STAR_COLOR{develop:red,hunt:blue,shield:green}, STAR_HEX,
+   STAR_COLOR_NAMES. Тропа TRAIL_LENGTH 5, STEP_SOLVED 1, STEP_BLUNDER 0.
+   Сундук CHEST_RARITY_CHANCE {.75/.20/.05}.
+   Замки CASTLE_REGIONS 7 (forest sea mountain snow lava flower candy),
+   CASTLES need{red,blue,green}=2/5/8/11/14/18/20 (сумма 78).
+   Режимы MODE_IDS 4, LEVELS_PER_MODE 8, LEVEL_TASKS 7,
+   MODE_UNLOCK{shield:null, expert:{castle:1}}.
+   Шаги HUNT_STEP2 4 / HUNT_STEP3 6 / DEVELOP_STEP2 5 / SHIELD_STEP2 5.
+   Огр OGRE_DELAY 500/1000, OGRE_THREAT .25, OGRE_VAR_RANDOM .25,
+   OGRE_VAR_WEAK .15. Журнал FENLOG_KEY/LIMIT. Эффекты DPR_CAP 2,
+   PARTICLES_MAX 300, CONFETTI 120, FX_MIN_FRAME 16, ALLOW_SVG_FILTERS false.
+   Длительности MOVE_MS 180, CAPTURE_MS 220, CHEST_OPEN_MS 900.
+   Звук SOUND_DEFAULT_ON true, MASTER_VOLUME 0.6.
    МЁРТВЫЕ: HEARTS_PER_TASK, HEART_BREAK_MS, GHOST_PULSE_MS,
-     DECO_MILESTONES, MISSION_TASKS_MIN/MAX, DIFF_RAMP,
-     GEN_MAX_ATTEMPTS, GEN_BANK_FALLBACK.
-   Гардероб: ANCHORS [head,eyes,cloak,wings,horn,top],
-     FREE_SLOTS {necklace:2,bracelet:3,earring:2,tail:3},
-     DECO_LAYERS [wings,body,top,cloak,horn,head,eyes,earring,
-     necklace,bracelet,tail], DECO_RARITY(+NAMES), DECO_COLORS,
-     DECO_COLOR_NAMES, DECO_FAMILY_NAMES, DECO 87 (63/18/6).
-   Достижения: ACH_ORDER 12, ACH_GOALS (rescue 1/4/7; cleanPaws
-     10/25/50; hunter 10/25/50; shield 10/25/50; noHint 10/25/50;
-     firstSteps 10/50/150; stargazer 20/60/150; fashionista 5/20/45;
-     persistent 3/10/25; explorer 3/5/8; firstTry 5/20/50;
-     calmPaws 3/10/25), ACH_TIERS/NAMES/KID/COLORS. 36 бейджей.
+   DECO_MILESTONES, MISSION_TASKS_*, DIFF_RAMP, GEN_MAX_ATTEMPTS,
+   GEN_BANK_FALLBACK.
+   Гардероб ANCHORS[head,eyes,cloak,wings,horn,top], FREE_SLOTS
+   {necklace2,bracelet3,earring2,tail3}, DECO_LAYERS[wings,body,top,
+   cloak,horn,head,eyes,earring,necklace,bracelet,tail], DECO 87 (63/18/6).
+   Достижения ACH_ORDER 12, ACH_GOALS (rescue 1/4/7; cleanPaws/hunter/
+   shield/noHint 10/25/50; firstSteps 10/50/150; stargazer 20/60/150;
+   fashionista 5/20/45; persistent 3/10/25; explorer 3/5/8; firstTry
+   5/20/50; calmPaws 3/10/25), ACH_TIERS/NAMES/KID/COLORS. 36 бейджей.
 
---- js/fenlog.js (0.4.1) ---
-   U.fenlog: load, has(fen), add(fen), oldest(), clear(), size(),
-     normalize(fen), available(). Ключ = первые 4 поля FEN.
-   Отдельный ключ localStorage, лимит 500, вытеснение старых;
-   повторное add освежает запись. При запрете хранилища — в памяти.
-   gen пропускает позиции из журнала; при исчерпании берёт oldest().
-   save.reset() зовёт clear(). DOM/таймеров нет.
+--- js/fenlog.js (0.4.2) ---
+   U.fenlog: load,has,add,oldest,all,clear,size,normalize,available.
+   Ключ=первые 4 поля FEN; лимит 500, вытеснение старых; повтор add
+   освежает. all()=копия для воркера. save.reset чистит. DOM/таймеров нет.
 
 --- js/util.js (0.4.0) ---
-   U.util: rng(seed) (mulberry32) .next/.int/.chance/.shuffle/.seed;
-     el, svg, on/off/offAll, listenerCount, clamp, randSeed, now,
-     plural, fmtTime. Один сид — одна последовательность.
+   rng(seed) mulberry32 .next/.int/.chance/.shuffle/.seed; el,svg,
+   on/off/offAll,listenerCount,clamp,randSeed,now,plural,fmtTime.
 
 --- js/characters.js (0.4.5) ---
-   Единый дом рисунков кота/огра. U.characters: mascotSvg() (слои
-     по DECO_LAYERS, тела/лица), mountOgre(el) → {setMood, setCompact,
-     destroy}, setMascotMood(hero, mood). Огр в покое неподвижен,
-     реакции только после хода ребёнка.
+   mascotSvg() (слои по DECO_LAYERS, тела/лица), mountOgre(el)→
+   {setMood,setCompact,destroy}, setMascotMood(hero,mood). Огр в покое
+   неподвижен, реакции только после хода ребёнка.
 
 --- js/save.js (0.4.4) ---
-   U.save: state (ссылка СТАБИЛЬНА), load, update(fn), persist, flush,
-     reset, setSound, available. Мутации только через update.
-   Схема 3, миграций НЕТ (чужая → дефолты + звук).
-   Поля: schema, sound, stars{red,blue,green}, chests, castlesDone,
-     eaten, trail, currentMode, modes{level,solved,blunders}×4,
-     streaks{clean,noHint,calmTasks}, ach{progress,tiers,unlocked},
-     deco{unlocked,worn(мёртв),anchors,free}, princesses[{v,t}],
-     stats{moves,safe,blunders,hint,captures,safeCaps,firstTry,
-     timeSec,sessions}.
-   sanitizeProgress чистит цвета/сундуки/замки/тропу/уровни.
-   Пустой слот — "" не null. reset() чистит и fenlog.
-   flush на beforeunload/visibilitychange нативно.
+   state ссылка СТАБИЛЬНА; load/update/persist/flush/reset/setSound/
+   available. Схема 3, миграций НЕТ (чужая→дефолты+звук).
+   Поля: schema,sound,stars{red,blue,green},chests,castlesDone,eaten,
+   trail,currentMode,modes{level,solved,blunders}×4,streaks{clean,noHint,
+   calmTasks},ach{progress,tiers,unlocked},deco{unlocked,worn(мёртв),
+   anchors,free},princesses[{v,t}],stats{moves,safe,blunders,hint,
+   captures,safeCaps,firstTry,timeSec,sessions}.
+   Пустой слот "" не null. reset чистит fenlog. flush нативно.
 
 --- js/audio.js (0.4.2) ---
-   U.audio: init(btn), play(id), setMuted, toggle, isMuted, ready.
-     Один AudioContext, старт после жеста. id: move, capture, chomp,
-     ogreLaugh, ogreGrowl, ogreSmirk, fanfare, chest, sparkle, step,
-     back, hint, click. heart — мёртв (сердечек нет).
+   init(btn),play,setMuted,toggle,isMuted,ready. Один AudioContext,
+   старт после жеста. id: move,capture,chomp,ogreLaugh,ogreGrowl,
+   ogreSmirk,fanfare,chest,sparkle,step,back,hint,click. heart мёртв.
 
 --- js/chess.js (0.4.0) ---
-   Ядро, самодостаточно. Позиция {b[64],turn,rights,ep,half,full};
-     клетка 0 = a8. Ход {from,to,capture(булев),promo,double,ep,
-     castle,check}. Отдаёт SIZE,idx,fileOf,rankOf,inB,sqName,opponent,
-     emptyPos,clonePos,kingSq,count,pieceAttacks,attackMap,isAttacked,
-     inCheck,pseudoMoves,legalFrom,legalMoves,hasAnyMove,applyMove,
-     evaluateMove,status,toFen,fromFen,toStr,fromStr.
-   attackMap: слайдер до первой занятой ВКЛЮЧИТЕЛЬНО (свой = защита).
-   isAttacked: по одной линии с немедленным выходом.
-   evaluateMove: victimGuarded/attackedBy/defendedBy/moverAttacked/
-     moverGuarded/moverSafe/newlyAttacked/hanging/givesCheck/pos/map;
-     для ep жертва — соседняя пешка.
+   Ядро самодостаточно. Позиция {b[64],turn,rights,ep,half,full}; клетка
+   0=a8. Ход {from,to,capture,promo,double,ep,castle,check}.
+   SIZE,idx,fileOf,rankOf,inB,sqName,opponent,emptyPos,clonePos,kingSq,
+   count,pieceAttacks,attackMap,isAttacked,inCheck,pseudoMoves,legalFrom,
+   legalMoves,hasAnyMove,applyMove,evaluateMove,status,toFen,fromFen,
+   toStr,fromStr. attackMap слайдер до первой занятой ВКЛЮЧИТЕЛЬНО;
+   isAttacked по одной линии с немедленным выходом; ep жертва=соседняя
+   пешка; applyMove очередь по стороне сделавшего ход.
 
 --- vendor/js-chess-engine.js (0.4.0) ---
-   v1.0.3 UMD MIT, window["js-chess-engine"]. Game(FEN), moves,
-     aiMove(0-4), exportFEN, exportJson. В v1 нет setFen/getFen/status.
-     Math.random шимить на время вызова.
+   v1.0.3 UMD MIT, window["js-chess-engine"]. Game(FEN),moves,aiMove(0-4),
+   exportFEN,exportJson. В v1 нет setFen/getFen/status. Math.random
+   шимить на время вызова.
 
 --- js/engine.js (0.4.1) ---
-   Мост + СОБСТВЕННЫЙ перебор. U.engine: available, info, bestMove,
-     quietMove, moves, status (мост); evaluate(pos,side),
-     scoreMoves(pos,side,depth), bestSearch(pos,depth),
-     quietBest(pos,depth), playMove(pos,rng).
-   negamax + альфа-бета + quiescence (stand-pat, delta-отсечение,
-     только взятия), MATE 1000. playMove: с шансами OGRE_VAR_WEAK /
-     OGRE_VAR_RANDOM даёт слабый/случайный ход, иначе лучший.
+   Мост + СОБСТВЕННЫЙ перебор: available,info,bestMove,quietMove,moves,
+   status (мост); evaluate,scoreMoves(pos,side,depth),bestSearch,
+   quietBest,playMove(pos,rng). negamax+альфа-бета+quiescence(stand-pat,
+   delta), MATE 1000. playMove с OGRE_VAR_WEAK/RANDOM иначе лучший.
    Без DOM/таймеров/звука, синхронно.
 
---- js/gen.js (0.4.4) ---
-   U.gen: makeTask(mode,level,seed,side), nextStep(pos,mode,side,
-     level,playedMove), acceptance, ogreMove(экспорт, не вызывается),
-     punishMove, validate, hangingSquares, legalPos, mirrorFen,
-     stepsTarget.
-   acceptance по режимам:
-     hunt — статически по ценности дарового взятия (scores=[]):
-       good = даровые взятия максимальной ценности; traps = защищённые
-       взятия и висящие ходы; без перебора.
-     shield — эталон = лучший СПАСАЮЩИЙ ход; good среди спасающих;
-       traps по потере материала.
-     develop — эталон по перебору; good в пределах маржи; тема развития.
-   Дешёвый отсев без темы ДО перебора. Порог good >= 1.
-   nextStep: глубина 2 (фикс), ответ огра тихий, проверка позиции.
-   Бюджеты в ходах: develop 12/4/12/48, shield 20/6/40/160,
-     hunt 20/8/40/120. Партия сегментами вглубь.
-   Запас: try/catch → банк (develop 4, hunt 4, shield 6 FEN, для чёрных
-     mirrorFen) → журнал oldest() → emergency (лучший ход перебора).
-   Журнал fenlog исключает повторы.
+--- js/gen.js (0.4.5) ---
+   makeTask(mode,level,seed,side), nextStep(pos,mode,side,level,played),
+   acceptance, ogreMove(экспорт,не вызывается), punishMove, validate,
+   hangingSquares, legalPos, mirrorFen, stepsTarget, isDevMove(экспорт).
+   ACCEPT_DEPTH=3 (было 2). acceptance: hunt статически по ценности
+   дарового взятия (scores=[]); shield эталон=лучший спасающий, good
+   среди спасающих; develop (0.4.5) цель=ТЕМАТИЧЕСКИЕ безопасные ходы
+   (isDevMove: конь/слон с домашней горизонтали вперёд не на край, либо
+   центральная пешка вперёд), good=тематические с score>best-DROP.
+   Дешёвый отсев без темы до перебора. Бюджеты В ХОДАХ: develop
+   12/4/12/48, shield 20/6/40/160, hunt 20/8/40/120. Запас: банк
+   (develop4,hunt4,shield6 FEN, mirrorFen для чёрных)→журнал oldest→
+   emergency(лучший ход перебора). fenlog исключает повторы. nextStep
+   глубина 3 от реального хода.
+
+--- js/pool.js (0.4.2) ---
+   Пул воркеров + очередь. init,request(mode,level,seed,side)→Promise,
+   take(mode,level,side),prefetch(mode,level,side),clearQueue,setConfig,
+   getConfig,stats,available,syncMake.
+   Настройки unicorn-rescue-perf {workers auto|1|2|3, queue 0|1|2,
+   pregen}. auto=min(2,hardwareConcurrency−1). Ёмость очереди НА КЛЮЧ
+   (режим+уровень+сторона); prefetch заполняет ОБЕ стороны текущего
+   режима → следующая задача любого цвета готова (~0 мс). Таймаут
+   воркера 8000 мс → синхронный запасной путь. worker.js грузит
+   config/util/chess/engine/gen через importScripts + заглушка fenlog
+   из списка used; библиотеку НЕ грузит (свой перебор).
 
 --- js/board.js (0.4.2) ---
-   U.board.mount(container,{onCell}) → render, setMoves, select, last,
-     animate(m,piece,captured,{impact,done}), ghost/clearGhost,
-     lines/clearLines, threats(map), mark, setInteractive, flip(b),
-     setSide(s), centerClient(i), destroy.
-   MOVE_MS 180, CAPTURE_MS 220, CAP_SETTLE 120. Геометрия по фактическим
-     клеткам (offsetLeft/Width) — переворот не ломает анимации.
-   flip: style.order обратный + класс .flipped на сетке; координаты
-     по видимым краям (css). cellAt учитывает переворот.
-   threats по ролям через setSide (красное = соперник, зелёное = свои).
-   pointerdown по своей фигуре сразу onCell(i); порог 8px; .dragfig;
-     .ghosted живой (перетаскивание).
+   mount(container,{onCell})→render,setMoves,select,last,animate,
+   ghost/clearGhost,lines/clearLines,threats,mark,setInteractive,flip,
+   setSide,centerClient,destroy. MOVE_MS 180/CAPTURE_MS 220/CAP_SETTLE 120.
+   Геометрия по фактическим клеткам. flip: style.order + .flipped;
+   координаты по видимым краям. pointerdown по своей фигуре сразу
+   onCell; порог 8px; .dragfig; .ghosted живой. threats по ролям setSide.
 
 --- js/fx.js (0.4.0) ---
-   U.fx: sparks, confetti, crumbs, starFlash, shake, init, clear, count,
-     running. heartBreak — мёртв. Один canvas, один rAF.
+   sparks,confetti,crumbs,starFlash,shake,init,clear,count,running.
+   heartBreak мёртв. Один canvas, один rAF.
 
---- js/game.js (0.4.10) ---
-   U.game: mount, start(mode,level,seed), destroy, setHooks,
-     setHeroApi, state() → {phase,task,errors}. Фазы idle/anim/reward.
-   Цвет задачи случаен, colorHist ≤ 2 подряд; board.flip/setSide;
-     треугольник els.turn (data-side). Одна кнопка «Следующая задача».
-   resetRitual ПЕРЕРИСОВЫВАЕТ task.pos (картинка = правила).
-   doMove: evaluateMove → modes.classify → animate → blunder/solved/
-     notGoal. solved: md.solved/level/звезда/тропа ТОЛЬКО при !mid;
-     середина шага не завершает задачу. advanceStep: на время ответа
-     огра доска неактивна (фаза anim), включается после.
-   blunder: показ наказания → через 900 мс возврат к task.pos;
-     notGoal через 800 мс возврат. Подсказка по 1-й/2-й ошибке.
-   Тропа 5 → showChest (s.chests++, trail=0) → openChest (rewards.
-     grantChest) → nextMission (новая задача).
+--- js/game.js (0.4.11) ---
+   mount,start,destroy,setHooks,setHeroApi,state{phase,task,errors}.
+   Фазы idle/anim/reward/load. Цвет случаен colorHist≤2; board.flip/
+   setSide; треугольник els.turn; одна кнопка. start: pool.take иначе
+   pool.request (фаза load, доска неактивна), токен старта отсекает
+   устаревшие ответы; applyTask→pool.prefetch. resetRitual ПЕРЕРИСОВЫВАЕТ
+   task.pos. doMove→classify→animate→blunder/solved/notGoal. solved:
+   md.solved/level/звезда/тропа только при !mid. advanceStep блокирует
+   доску на время ответа огра. blunder возврат 900, notGoal 800.
+   Тропа 5→showChest(chests++,trail=0)→openChest(grantChest)→nextMission.
    Тайминги: наказание 520, возврат 900/1500, не-цель 800, шаг 900,
-     сундук 700. Сердечек/здоровья нет.
+   сундук 700. Сердечек нет.
 
---- js/modes.js (0.4.1) ---
-   U.modes: list (4, expert icon mask), BASE, get, isUnlocked
-     (expert через castle), unlockedList, pickBase(rng), classify,
-     hint, ramp(мёртв), ogreGoal.
-   classify: если task.scores непусты — по марже к task.best
-     (goal/blunder/trap/safe); иначе статический путь (good/traps).
-   DROP = 1.0 (потеря >= пешки = зевок).
+--- js/modes.js (0.4.2) ---
+   list 4 (expert icon mask), BASE, get, isUnlocked(expert castle),
+   unlockedList, pickBase, classify, hint, ramp(мёртв), ogreGoal.
+   classify: blunder (hanging / защищённое взятие с ответом / score<=
+   best-DROP) → goal (по task.good) → trap → safe. develop (0.4.2):
+   safeMsg=причина (конь/слон на краю, ранний ферзь/ладья, король в
+   дебюте, крайние пешки, иначе «развей к центру»); hunt/shield свои
+   safe/trap msg. DROP=1.0.
 
 --- js/rewards.js (0.4.4) ---
-   U.rewards: grantChest (жребий 75/20/5 + добор из остатка, один новый
-     предмет, БЕЗ звёзд), grantSpecial → null, grantCastle → null,
-     unlock, isUnlocked, chestPool, itemName, rarityOf, rarityName,
-     princessName, summary (stars = сумма цветов).
-   Юбилеев нет. Дубли исключены.
+   grantChest (жребий 75/20/5+добор, один новый предмет, БЕЗ звёзд),
+   grantSpecial→null, grantCastle→null, unlock,isUnlocked,chestPool,
+   itemName,rarityOf,rarityName,princessName,summary(сумма цветов).
+   Юбилеев нет, дубли исключены.
 
 --- js/wardrobe.js (0.4.5) ---
-   INDEX по CFG.DECO; DRAW[slot][family]; CROPS → decoViewBox(id).
-   decoGroup(id,pos); heroSvg() = characters.mascotSvg();
-   paint: по DECO_LAYERS; ГОЛОВНОЙ УБОР СКРЫВАЕТ РОГ (headWorn).
-   Опорные точки: лапы [[70,183],[130,183],[112,181]], уши
-     [[60,58],[140,58]], хвост [[150,146],[162,132],[168,113]],
-     бусы NECK_Y [146,158].
-   wear/toggle/isWorn/worn; якорь заменяет, свободный наслоение;
-     mountHero → setMood/refresh/destroy; refreshAll; mountScreen.
+   INDEX по CFG.DECO; DRAW[slot][family]; CROPS→decoViewBox.
+   decoGroup(id,pos); heroSvg=characters.mascotSvg; paint по DECO_LAYERS,
+   ГОЛОВНОЙ УБОР СКРЫВАЕТ РОГ. Опорные точки: лапы[[70,183],[130,183],
+   [112,181]], уши[[60,58],[140,58]], хвост[[150,146],[162,132],[168,113]],
+   бусы NECK_Y[146,158]. wear/toggle/isWorn/worn; mountHero→setMood/
+   refresh/destroy; refreshAll; mountScreen.
 
 --- js/achievements.js (0.4.4) ---
-   12×3. FAMILIES metric: rescue=castlesDone, persistent=chests,
-     stargazer=сумма цветов, explorer=минимум базовых троп,
-     hunter=safeCaps, shield=modes.shield.solved, firstSteps=moves,
-     fashionista=unlocked.length, firstTry, streak-семьи копят максимум.
-   track(): progress → tiers, grantTier → rewards.grantSpecial (null).
-     Только бейджи, без звёзд. Идемпотентна.
-   badgeSvg, mountScreen (счётчик N/36, фильтр, полученные первыми),
-     setOnUnlock, earned, total, progress, unlocked, list.
+   12×3. metric: rescue=castlesDone, persistent=chests, stargazer=сумма
+   цветов, explorer=минимум базовых, hunter=safeCaps, shield=modes.shield.
+   solved, firstSteps=moves, fashionista=unlocked.length, firstTry,
+   streak-семьи копят максимум. track→tiers→grantSpecial(null). Только
+   бейджи. badgeSvg,mountScreen(счётчик N/36,фильтр,полученные первыми),
+   setOnUnlock,earned,total,progress,unlocked,list.
 
---- js/screens.js (0.4.15) ---
-   Оболочка: титул, Задачи (тропы), Игра, Гардероб, Награды,
-     Карта (замки), Родителям. Навигация: «Задачи», «Гардероб»,
-     «Награды», «Карта», «Родителям». updateHud: три чипа цветов +
-     счётчик наград. placeGameHud, syncBarGame, toast, show, init.
-   castleMapSvg: 7 колонок W=960/7, декор по регионам, маршрут через
-     все семь, бейдж need тремя цветами. rescueEligible возвращает
-     КОПИИ {id,name} (НЕ мутирует замороженный CFG).
-   scrModes: тропа до сундука; expert locked до castle 1.
-   scrParents: статистика (звёзды суммой, сундуки, замки), сброс.
-   ensureGameHero, gameMood (no-op, U.game.mood нет), startWink/stopWink.
+--- js/bench.js (0.4.1) ---
+   run(opts{perMode,modes,onProgress})→Promise<results{sync,worker,
+   queue,speedup,coldMs}>; mountPanel(container). Синхронно по одной
+   задаче с паузой (измеряемая заморозка), воркер раунд-трип, очередь
+   prefetch+take. Панель в «Родителям».
+
+--- js/screens.js (0.4.17) ---
+   Оболочка: титул, Задачи, Игра, Гардероб, Награды, Карта(векторная),
+   Родителям. Навигация «Задачи/Гардероб/Награды/Карта/Родителям».
+   updateHud три чипа+счётчик наград. placeGameHud,syncBarGame,toast,
+   show,init(pool.init). castleMapSvg векторная 7 колонок (W=960/7,
+   BASE=300), rescueEligible КОПИИ {id,name} (не мутирует CFG).
+   scrModes тропа до сундука; expert locked до castle1. scrParents:
+   статистика + perfBlock + bench.mountPanel + сброс. ensureGameHero,
+   gameMood(no-op), startWink/stopWink.
+   НЕ закоммичено (следующий чат): 0.4.18 растровые тайлы 9:16.
 
 --- js/main.js (0.4.0) ---
-   save.load → fx.init → screens.init → achievements.track →
-     wardrobe.refreshAll. U.debug(): версия, экран, фаза, слушатели,
-     частицы, rAF, дубли узлов, хранилище, звук, ошибки.
+   save.load→fx.init→screens.init→achievements.track→wardrobe.refreshAll.
+   U.debug(): версия,экран,фаза,слушатели,частицы,rAF,дубли узлов,
+   хранилище,звук,ошибки.
+
+--- js/worker.js (новый, блок G) ---
+   Классический worker; window=self + заглушка document; importScripts
+   config/util/chess/engine/gen; fenlog-заглушка из used; протокол
+   gen/ping→task/pong/ready. Библиотеку не грузит.
 
 5. CSS
-   tokens — палитра/переменные (часть осиротела, см. §7).
-   base — сброс, типографика, скроллбар.
-   layout (0.4.11) — каркас; .game-turn вместо сердечек; узкое окно:
-     области ogre/turn/trail/cat + board + controls.
-   board (0.4.3) — клетки/фигуры/кружки/кольца; .flipped координаты
-     по видимым краям; .game-turn/.turn-tri (треугольник хода).
-   ui (0.4.5) — кнопки/тропа/статус/сундук; узкое окно .game-turn
-     компактно; .heart мёртв.
-   screens (0.4.7) — экраны/маскот; чипы трёх цветов; карта замков
-     min-width 840 (7 колонок); map-pop; prefers-reduced-motion.
+   tokens — палитра/переменные (часть осиротела, §7).
+   base — сброс/типографика/скроллбар.
+   layout (0.4.11) — каркас; .game-turn; узкое окно области.
+   board (0.4.3) — клетки/фигуры/кружки/кольца; .flipped координаты;
+     .game-turn/.turn-tri.
+   ui (0.4.5) — кнопки/тропа/статус/сундук; .heart мёртв.
+   screens (0.4.9) — экраны/маскот; чипы цветов; карта min-width 840
+     (вектор 7 колонок); панели perf и bench; map-pop; reduced-motion.
+     НЕ закоммичено (следующий чат): 0.4.10 min-width 1260 + .map-tile.
    fx — canvas/конфетти/тряска.
 
 6. ВЕРСИОНИРОВАНИЕ И МЕТКИ
-   ?v = 0.4.N (N — правок именно этого файла в раунде 0.4).
-   config.VERSION = 0.4.0 (раунд), показывает U.debug().
-   Текущие метки:
-     css: tokens 0.4.1, base 0.4.0, layout 0.4.11, board 0.4.3,
-          ui 0.4.5, screens 0.4.7, fx 0.4.0
-     js:  config 0.4.8, fenlog 0.4.1, util 0.4.0, characters 0.4.5,
-          save 0.4.4, audio 0.4.2, chess 0.4.0, engine 0.4.1,
-          gen 0.4.4, board 0.4.2, fx 0.4.0, game 0.4.10, modes 0.4.1,
-          rewards 0.4.4, wardrobe 0.4.5, achievements 0.4.4,
-          screens 0.4.15, main 0.4.0
-     vendor 0.4.0
+   ?v=0.4.N (N правок именно этого файла). config.VERSION=0.4.0.
+   css: tokens 0.4.1, base 0.4.0, layout 0.4.11, board 0.4.3, ui 0.4.5,
+        screens 0.4.9, fx 0.4.0.
+   js: config 0.4.8, fenlog 0.4.2, util 0.4.0, characters 0.4.5,
+       save 0.4.4, audio 0.4.2, chess 0.4.0, engine 0.4.1, gen 0.4.5,
+       pool 0.4.2, board 0.4.2, fx 0.4.0, game 0.4.11, modes 0.4.2,
+       rewards 0.4.4, wardrobe 0.4.5, achievements 0.4.4, bench 0.4.1,
+       screens 0.4.17, main 0.4.0. vendor 0.4.0. worker.js без метки.
+   НЕ закоммичено: screens 0.4.18, css/screens 0.4.10 (следующий чат).
 
-7. МЁРТВЫЙ КОД (блок E, по согласованию, поиском проверять)
-   board.js ghost(m); board.css .brd-fig.ghost/.ghostring/--ghost-ring
-     (.ghosted ЖИВОЙ — перетаскивание, не удалять).
-   config: GHOST_PULSE_MS, HEARTS_PER_TASK, HEART_BREAK_MS,
-     DECO_MILESTONES, MISSION_TASKS_MIN/MAX, DIFF_RAMP,
-     GEN_MAX_ATTEMPTS, GEN_BANK_FALLBACK.
-   fx.heartBreak, audio id heart, ui.css .heart, .scr-stars (одиночная).
-   save.deco.worn; chess legacy-ветка fromStr; gen.ogreMove (экспорт).
-   engine мост bestMove/quietMove/moves/status (gen на своём переборе).
-   modes.ramp; screens.gameMood (U.game.mood отсутствует).
-   tokens: --hl-select, --board-frame, --r-board и осиротевшие.
-   sceneSvg/catGlyph — страховка задника, удаление только с владельцем.
+7. МЁРТВЫЙ КОД (блок E, ВЫНЕСЕН в следующий чат)
+   board.ghost + .brd-fig.ghost/.ghostring/--ghost-ring/GHOST_PULSE_MS
+     (.ghosted ЖИВОЙ — перетаскивание, не трогать).
+   сердечки HEARTS_PER_TASK/HEART_BREAK_MS/.heart/fx.heartBreak/звук heart.
+   одиночная .scr-stars; DECO_MILESTONES; MISSION_TASKS_*; DIFF_RAMP/
+   modes.ramp; GEN_MAX_ATTEMPTS/GEN_BANK_FALLBACK; save.deco.worn;
+   legacy chess.fromStr; gen.ogreMove; мост engine bestMove/quietMove/
+   moves/status; screens.gameMood; осиротевшие токены (--hl-select,
+   --board-frame, --r-board и др.); sceneSvg/catGlyph — с решения владельца.
+   Чистка = гигиена, НЕ ускорение (выигрыша в рантайме почти нет).
 
 8. ГРАБЛИ
    - CFG заморожен: не мутировать (rescueEligible копирует {id,name}).
@@ -312,23 +295,33 @@ files-guide.txt — карта файлов и контрактов. Раунд 
    - Бюджет генератора в ходах; Math.random движка шимить на вызов.
    - Не плодить rAF/AudioContext/canvas.
    - Головной убор скрывает рог (wardrobe.paint).
-   - щит: эталон среди спасающих; охота: по ценности дарового взятия.
+   - щит эталон среди спасающих; охота по ценности дарового взятия;
+     развитие цель=тематические безопасные (gen 0.4.5/modes 0.4.2).
    - flip: order + .flipped; координаты по видимым краям.
    - resetRitual перерисовывает task.pos; на время ответа огра доска
      неактивна; md.solved/level только при завершении задачи.
+   - Воркеры: file:// блокирует → синхронный запасной путь; SAB не
+     используем; очередь на ключ + prefetch обеих сторон (pool 0.4.2).
 
-9. ПЛАН
-   E — чистка мёртвого кода (§7), затем общая приёмка.
-   G — многопоточная генерация (Web Workers, очередь предпосчитанных
-     задач, журнал на главной, синхронный запасной путь для file://),
-     по явному согласованию.
-   Э12 по желанию: озвучка задания, клавиатура, вариации звуков.
+9. ПЛАН СЛЕДУЮЩЕГО ЧАТА (см. HANDOFF.md)
+   A. Арт замков: screens 0.4.18 + css 0.4.10 (колонки 9:16 180×320,
+      viewBox 1260×320, тайл img/castles/<region>.png, векторный fallback,
+      оверлей имя/пороги/маршрут). Тайлы 9:16 ≈1080×1920, Qwen-Image 3.0
+      бесплатная, сплошная сцена (не прозрачность). 7 промптов в HANDOFF §6.
+   B. Блок E — чистка (§7).
+   C. По желанию: алгоритмические удешевления (книга/кэш/ранний выход/
+      дешёвый розыгрыш), НЕ резать глубину проверки и бюджеты.
+   D. Отложено: перенос прогресса между устройствами (код/ссылка/QR+слияние).
+   E. Э12 по желанию: озвучка/клавиатура/вариации звуков.
+   Каждый блок: обсудить→согласие→файлы по одному→index в конце блока.
 
-10. ПРИЁМКА
-   Консоль чистая, U.debug() без дублей. Цвет случаен ≤2 подряд;
-   переворот/координаты/треугольник верны; близкие ходы засчитываются;
-   зевок возвращает позицию; подсказка по 1-й/2-й ошибке; сундук каждые
-   5 задач с жребием; три чипа цветов; 7 замков по порогам; эксперт
-   после первого замка; одна кнопка; сброс чистит журнал; убор скрывает
-   рог; 87 предметов рисуются/надеваются/снимаются. Широкое и узкое окно.
+10. ПРИЁМКА И ПРОВЕРКА БЕЗ СЛИВА ЛИМИТОВ
+   Консоль чистая, U.debug() дубли=1. Цвет≤2 подряд; переворот/координаты/
+   треугольник верны; развитие цель только тематическая, прочие «не цель»
+   с причиной; зевок возвращает позицию; подсказка 1/2 ошибка; сундук
+   каждые 5; пороги замков; эксперт после castle1; одна кнопка; сброс
+   чистит журнал; убор скрывает рог; 87 предметов. Широкое и узкое окно.
+   Локально без AI: DevTools, U.debug(), панель «Замер скорости»,
+   tests/selftest.js (грузить вручную, см. HANDOFF §7); в AI нести только
+   FAIL + один файл. Ревью только git diff; после фикса коммит.
 ============================================================
