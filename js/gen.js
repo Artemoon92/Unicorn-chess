@@ -1,15 +1,11 @@
 /* ============================================================
-   gen.js — генерация задач (блок F, правка 0.4.4).
-   Исправлено:
-   • Охота считается ПО ЦЕННОСТИ дарового взятия, без дорогого
-     перебора: принимается самое дорогое даровое взятие и равные
-     ему по ценности; подсказка указывает на него. Взятие пешки
-     ферзём больше не бракуется, ладья предпочитается слону.
-   • Порог «близких ходов» смягчён до одного (было два) — задачи
-     реже сваливаются в запасной банк и генерируются быстрее.
-   • Аварийный вариант берёт лучший ход перебора, а не случайные
-     первые ходы — подсказка всегда осмысленная.
-   Остальное — как в 0.4.3 (щит по спасающим ходам, дешёвый отсев).
+   gen.js — генерация задач (блок F/G, правка 0.4.5).
+   Качество (бюджет теперь фоновый): глубина проверки приёма
+   2 → 3 (+досчёт взятий) для всех режимов и продолжений.
+   Развитие: цель = ТЕМАТИЧЕСКИЕ безопасные ходы (вывод коня/слона
+   к центру, центральная пешка), а не любые в пределах маржи;
+   прочие безопасные ходы — «не цель» с объяснением (modes.js).
+   Остальное — как в 0.4.4 (охота по ценности, щит по спасающим).
    ============================================================ */
 (function () {
 "use strict";
@@ -17,6 +13,7 @@ window.U = window.U || {};
 var CFG = U.config, C = U.chess, util = U.util;
 var N = C.SIZE, U_ = CFG.SIDE_U, O_ = CFG.SIDE_O;
 var DROP = 1.0;
+var ACCEPT_DEPTH = 3;            // 0.4.5: глубина приёма (было 2)
 var START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 var GAMES = 4;
 
@@ -32,6 +29,14 @@ function victimValue(pos, m) {
   var sq = m.ep ? C.idx(fileOf(m.to), rankOf(m.from)) : m.to;
   var p = pos.b[sq];
   return p ? (CFG.PIECE_VALUE[p.t] || 0) : 0;
+}
+/* Тематический ход развития: конь/слон с домашней горизонтали
+   вперёд не на край, либо центральная пешка на два/центр. */
+function isDevMove(pos, m, side) {
+  var p = pos.b[m.from];
+  if (!p) return false;
+  return ((p.t === "N" || p.t === "B") && rankOf(m.from) === homeRank(side) && forward(m, side) && !isRim(m.to)) ||
+         (p.t === "P" && isCenterFile(m.from) && forward(m, side));
 }
 
 function legalPos(pos) {
@@ -52,11 +57,6 @@ function hangingSquares(pos, map, side) {
   }
   return out;
 }
-function isDevMove(pos, m, side) {
-  var p = pos.b[m.from];
-  return ((p.t === "N" || p.t === "B") && rankOf(m.from) === homeRank(side) && forward(m, side) && !isRim(m.to)) ||
-         (p.t === "P" && Math.abs(rankOf(m.to) - rankOf(m.from)) === 2 && isCenterFile(m.from));
-}
 function resolvesHang(pos, m, map, hang) {
   var e = C.evaluateMove(pos, m, map);
   return hang.every(function (h) { return e.hanging.indexOf(h) < 0; });
@@ -64,11 +64,12 @@ function resolvesHang(pos, m, map, hang) {
 
 /* ---------- Приём ---------- */
 function acceptance(pos, mode, side, depth) {
+  depth = depth || ACCEPT_DEPTH;
   var map = C.attackMap(pos);
   var ms0 = C.legalMoves(pos, side);
   if (!ms0.length) return null;
 
-  /* Охота: статически по ценности дарового взятия, без перебора. */
+  /* Охота: статически по ценности дарового взятия. */
   if (mode === "hunt") {
     var free = [], traps = [];
     ms0.forEach(function (m) {
@@ -94,36 +95,27 @@ function acceptance(pos, mode, side, depth) {
   }
   var scores = U.engine.scoreMoves(pos, side, depth);
   if (!scores.length) return null;
-  var best, good = [], traps = [];
+  var best = scores[0].score;
+  var good = [], traps = [];
   if (mode === "shield") {
     var hang = hangingSquares(pos, map, side);
     var res = scores.filter(function (s) { return resolvesHang(pos, s.move, map, hang); });
     if (!res.length) return null;
-    best = res[0].score;
-    good = res.filter(function (s) { return s.score >= best - CFG.SEARCH_MARGIN; })
+    var ref = res[0].score;
+    good = res.filter(function (s) { return s.score >= ref - CFG.SEARCH_MARGIN && s.score > ref - DROP; })
               .map(function (s) { return s.move; });
-    traps = scores.filter(function (s) { return s.score <= best - DROP; })
+    traps = scores.filter(function (s) { return s.score <= ref - DROP; })
                   .map(function (s) { return s.move; });
     if (!good.length || !traps.length) return null;
-  } else {
-    best = scores[0].score;
-    scores.forEach(function (s) {
-      var m = s.move;
-      if (s.score >= best - CFG.SEARCH_MARGIN) good.push(m);
-      if (s.score <= best - DROP) {
-        var e = C.evaluateMove(pos, m, map);
-        if (m.capture && !e.victimGuarded) traps.push(m);
-        else {
-          var p = pos.b[m.from];
-          var weak = (p.t === "P" && (isRim(m.from) || fileOf(m.from) === 1 || fileOf(m.from) === 6)) ||
-                     (p.t === "N" && isRim(m.to));
-          if (weak) traps.push(m);
-        }
-      }
-    });
-    if (!good.length || !traps.length) return null;
-    if (!good.some(function (m) { return isDevMove(pos, m, side); })) return null;
+    return { good: good, traps: traps, map: map, scores: scores, best: ref };
   }
+  /* Развитие (0.4.5): цель = тематические БЕЗОПАСНЫЕ ходы. */
+  traps = scores.filter(function (s) { return s.score <= best - DROP; })
+                .map(function (s) { return s.move; });
+  good = scores.filter(function (s) {
+    return isDevMove(pos, s.move, side) && s.score > best - DROP;
+  }).map(function (s) { return s.move; });
+  if (!good.length || !traps.length) return null;
   return { good: good, traps: traps, map: map, scores: scores, best: best };
 }
 
@@ -179,7 +171,7 @@ function taskFromGames(rng, level, side, mode, segPlies, minPly, maxPlies, budge
         if (sn.done || sn.ply < minPly) continue;
         sn.done = true;
         if (U.fenlog && U.fenlog.has(C.toFen(sn.pos))) continue;
-        var acc = acceptance(sn.pos, mode, side, 2);
+        var acc = acceptance(sn.pos, mode, side, ACCEPT_DEPTH);
         if (acc) return finish(sn.pos, mode, level, rng.seed, side, acc, mode === "develop" ? "opening" : "middlegame");
       }
       if (!pos) break;
@@ -233,7 +225,7 @@ function bankTask(mode, level, seed, side) {
     var pos = C.fromStr(fen);
     if (!pos || !legalPos(pos)) continue;
     if (U.fenlog && U.fenlog.has(C.toFen(pos))) continue;
-    var acc = acceptance(pos, mode, side, 2);
+    var acc = acceptance(pos, mode, side, ACCEPT_DEPTH);
     if (acc) return finish(pos, mode, level, seed, side, acc, mode === "develop" ? "opening" : "middlegame");
   }
   return null;
@@ -245,19 +237,18 @@ function journalTask(mode, level, seed, side) {
   if (!old) return null;
   var pos = C.fromStr(old + " 0 1");
   if (!pos || !legalPos(pos) || pos.turn !== side) return null;
-  var acc = acceptance(pos, mode, side, 2);
+  var acc = acceptance(pos, mode, side, ACCEPT_DEPTH);
   if (acc) return finish(pos, mode, level, seed, side, acc, "middlegame");
   return null;
 }
 
-/* Аварийный вариант: лучший ход перебора, а не случайные первые. */
 function emergency(mode, level, seed, side) {
   var fen = side === O_ ? mirrorFen(CERTIFIED[mode][0]) : CERTIFIED[mode][0];
   var pos = C.fromStr(fen);
   var map = C.attackMap(pos);
-  var acc = acceptance(pos, mode, side, 2);
+  var acc = acceptance(pos, mode, side, ACCEPT_DEPTH);
   if (!acc) {
-    var sc = U.engine.scoreMoves(pos, side, 2);
+    var sc = U.engine.scoreMoves(pos, side, ACCEPT_DEPTH);
     if (sc.length) {
       acc = { good: [sc[0].move], traps: [], map: map, scores: sc, best: sc[0].score };
     } else {
@@ -295,7 +286,7 @@ function nextStep(pos, mode, side, level, playedMove) {
   var p1 = C.applyMove(after, reply);
   if (!legalPos(p1)) return null;
   if (U.fenlog && U.fenlog.has(C.toFen(p1))) return null;
-  var acc = acceptance(p1, mode, side, 2);
+  var acc = acceptance(p1, mode, side, ACCEPT_DEPTH);
   if (!acc) return null;
   return { reply: reply, pos: p1, good: acc.good, traps: acc.traps, map: acc.map, scores: acc.scores, best: acc.best };
 }
@@ -309,20 +300,20 @@ function ogreMove(pos, mode, seed, side) {
   return ms.length ? ms[0] : null;
 }
 function punishMove(pos, childEval) {
-  var b = U.engine.bestSearch(pos, 2);
+  var b = U.engine.bestSearch(pos, ACCEPT_DEPTH - 1);
   if (b) return b.move;
   var caps = C.legalMoves(pos, pos.turn).filter(function (m) { return m.capture; });
   return caps.length ? caps[0] : null;
 }
 function validate(mode, pos, side) {
   if (!legalPos(pos)) return null;
-  return acceptance(pos, mode, side || U_, 2);
+  return acceptance(pos, mode, side || U_, ACCEPT_DEPTH);
 }
 
 U.gen = {
   makeTask: makeTask, nextStep: nextStep, acceptance: acceptance,
   ogreMove: ogreMove, punishMove: punishMove, validate: validate,
   hangingSquares: hangingSquares, legalPos: legalPos, mirrorFen: mirrorFen,
-  stepsTarget: stepsTarget
+  stepsTarget: stepsTarget, isDevMove: isDevMove
 };
 })();
