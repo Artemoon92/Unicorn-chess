@@ -1,5 +1,9 @@
 /* ============================================================
    chess.js — ядро шахмат (§3–4). Пятый <script>.
+   0.5.0 (чистка E, раунд 0.5): из fromStr убрана переходная
+   legacy-ветка (64 клетки + сторона) — gen.js и банк давно на
+   FEN; fromStr теперь просто вызывает fromFen. Правила, карта
+   атак и оценка ходов без изменений.
    0.3.0: полные правила НАТИВО — рокировка, взятие на проходе,
    промо, шах/мат/пат. Движок-оракул НЕ авторитет легальности:
    ядро самодостаточно. CFG.CASTLING/EN_PASSANT больше не
@@ -17,8 +21,8 @@
    не исключаются — легальность проверяется симуляцией.
    evaluateMove flag-aware: ep-жертва — соседняя пешка.
    Сериализация: toFen/fromFen (w/b ↔ u/o), toStr = toFen.
-   fromStr: FEN + переходный legacy 64+сторона (rights "-",
-   ep null) — мост для gen.js до его перевода на FEN.
+   fromStr: только FEN (gen.js и банк на FEN); legacy-ветка
+   64 клетки удалена в 0.5.0 (чистка E).
    Промо — авто-ферзь CFG.PROMOTE_TO, недопромо не генерируем.
    Ничьи 50 ходов/повтором не считаем: не цель тренажёра.
    ============================================================ */
@@ -501,25 +505,11 @@
     return pos;
   }
 
-  /* Переходный мост: FEN (есть "/" или цифры) либо legacy
-     64 клетки + " u"/" o" (rights "-", ep null — поведение
-     розыгрышей как в 0.2.1). Legacy-ветку уберём по согласованию
-     после перевода gen.js на FEN. */
+  /* Разбор позиции: только FEN (gen.js и банк на FEN с блока F).
+     Переходная legacy-ветка «64 клетки + сторона» удалена в 0.5.0
+     (чистка E); fromStr оставлен как имя-обёртка над fromFen. */
   function fromStr(str) {
-    var s = String(str).trim();
-    var parts = s.split(/\s+/);
-    var body = parts[0];
-    if (body.indexOf("/") >= 0 || /\d/.test(body)) return fromFen(s);
-    if (body.length !== N * N) return null;
-    var pos = emptyPos(parts[1] === O_ ? O_ : U_);
-    for (var i = 0; i < body.length; i++) {
-      var c = body[i];
-      if (c === ".") continue;
-      var up = c.toUpperCase();
-      if (CFG.PIECES.indexOf(up) < 0) return null;
-      pos.b[i] = { t: up, s: c === up ? U_ : O_ };
-    }
-    return pos;
+    return fromFen(str);
   }
 
   U.chess = {
