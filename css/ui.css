@@ -1,11 +1,12 @@
 /* ============================================================
    ui.css — общие атомы интерфейса. Четвёртый стиль.
-   Поверхности, панель, сердечки, тропа, бары, сундук, тосты.
+   Поверхности, панель, тропа, бары, сундук, тосты.
    Сундук и предмет рисует game.js в SVG; здесь их размеры и фон.
+   0.5.0 (чистка E, раунд 0.5): убраны мёртвые стили сердечек
+   (.heart/.heart.off) и одиночного счётчика звёзд (.scr-stars) —
+   сердечек нет с блока F, звёзды теперь три счётчика .scr-star-chip.
    Блок F: в узком окне компактные отступы у карточки треугольника
-   хода и тропы; треугольник на телефоне чуть меньше. Стили
-   сердечек (.heart) и одиночной звезды (.scr-stars) остаются
-   мёртвыми до блока E.
+   хода и тропы; треугольник на телефоне чуть меньше.
    ============================================================ */
 
 /* ---------- Общая поверхность-карточка ---------- */
@@ -32,13 +33,6 @@
   box-shadow:var(--shadow-panel);
 }
 .scr-brand{color:var(--lav-deep);font-size:var(--fs-h2)}
-.scr-stars{
-  padding:6px 14px;
-  color:var(--ink);
-  background:var(--gold);
-  border:var(--stroke-hair) solid var(--ink);
-  border-radius:var(--r-btn);
-}
 .scr-sound{
   margin-left:auto;
   flex:0 0 auto;
@@ -59,16 +53,6 @@
   min-height:0;
   width:auto;
 }
-.scr-bar-stars .scr-stars{font-size:var(--fs-body)}
-
-/* ---------- Сердечки (мёртвые до E) ---------- */
-.heart{
-  font-size:26px;
-  line-height:1;
-  color:var(--rose-deep);
-  transition:transform var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease);
-}
-.heart.off{color:var(--lav-soft);transform:scale(.82)}
 
 /* ---------- Тропа к сундуку ---------- */
 .trail-step{
@@ -264,11 +248,9 @@
     text-overflow:ellipsis;
     border-left-width:4px;
   }
-  .scr-bar-stars .scr-stars{font-size:11px;padding:4px 8px}
   /* Блок F: компактные отступы у треугольника и тропы. */
   .game-turn,.game-trail{padding:6px 8px}
   .game-turn .turn-tri{width:30px;height:28px}
-  .heart{font-size:20px}
   .trail-step{width:14px;height:14px}
   .trail-tower{font-size:16px}
   .game-side .btn{min-height:36px}
