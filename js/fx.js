@@ -3,6 +3,9 @@
    Один rAF-цикл: стартует по требованию, гаснет когда пусто.
    Canvas-частицы: cap DPR, лимит PARTICLES_MAX, шаг ~30 к/с.
    Тряска — transform элемента. Без дублей циклов/слушателей.
+   0.5.0 (чистка E, раунд 0.5): убран мёртвый heartBreak —
+   сердечек нет с блока F; заодно ветка "heart" в отрисовке и
+   heartPath. Салют, искры, крошки, звезда, тряска — без изменений.
    ============================================================ */
 (function () {
   "use strict";
@@ -75,13 +78,6 @@
         color: Math.random() < .5 ? "#5A4470" : "#6B5486", age: 0, life: rnd(.4, .7) });
     }
   }
-  function heartBreak(x, y) {
-    [-1, 1].forEach(function (side) {
-      add({ type: "heart", side: side, x: x, y: y, vx: side * rnd(50, 90), vy: -110,
-        grav: 520, rot: 0, vr: side * rnd(2, 4), size: 16, color: "#F06292",
-        age: 0, life: .9 });
-    });
-  }
   function starFlash(x, y) {
     add({ type: "star", x: x, y: y, vx: 0, vy: 0, grav: 0, size: 14,
       color: "#FFD166", age: 0, life: .45 });
@@ -127,13 +123,6 @@
   }
 
   /* ---------- Отрисовка ---------- */
-  function heartPath(s) {
-    ctx.beginPath();
-    ctx.moveTo(0, s * 0.35);
-    ctx.bezierCurveTo(-s * 0.6, -s * 0.25, -s * 0.9, s * 0.35, 0, s * 0.95);
-    ctx.bezierCurveTo(s * 0.9, s * 0.35, s * 0.6, -s * 0.25, 0, s * 0.35);
-    ctx.closePath();
-  }
   function starPath(s) {
     ctx.beginPath();
     ctx.moveTo(0, -s); ctx.lineTo(s * .28, -s * .28); ctx.lineTo(s, 0);
@@ -158,12 +147,6 @@
         ctx.fillStyle = p.color;
         var sc = .5 + (p.age / p.life) * 1.6;
         ctx.scale(sc, sc); starPath(p.size); ctx.fill();
-      } else if (p.type === "heart") {
-        ctx.rotate(p.rot);
-        ctx.beginPath();
-        ctx.rect(p.side < 0 ? -p.size : 0, -p.size, p.size, p.size * 2);
-        ctx.clip();
-        ctx.fillStyle = p.color; heartPath(p.size); ctx.fill();
       }
       ctx.restore();
     }
@@ -191,7 +174,7 @@
   U.fx = {
     init: init, resize: resize,
     confetti: confetti, sparks: sparks, crumbs: crumbs,
-    heartBreak: heartBreak, starFlash: starFlash, shake: shakeEl,
+    starFlash: starFlash, shake: shakeEl,
     clear: clear, destroy: destroy, atEl: atEl,
     count: count, running: running
   };
