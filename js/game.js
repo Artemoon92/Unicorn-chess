@@ -1,5 +1,8 @@
 /* ============================================================
-   game.js — игровой цикл (блок F + блок G, правка 0.4.11).
+   game.js — игровой цикл (блок F + блок G, 0.5.0).
+   0.5.0 (чистка E, раунд 0.5): убран вызов board.clearGhost()
+   в resetRitual — «призрак хода» удалён из board.js, чистить
+   больше нечего. Игровой цикл без изменений.
    Блок G: старт задачи через pool.take (готовая из очереди) или
    pool.request (воркер); фаза "load" на время счёта, доска неактивна;
    после применения — pool.prefetch для следующей задачи. Токен
@@ -153,7 +156,7 @@ function start(mode, level, seed) {
 function resetRitual() {
   phase = "idle"; selected = -1;
   kittyShown = false;
-  board.clearGhost(); board.clearLines(); board.threats(null);
+  board.clearLines(); board.threats(null);
   board.setMoves([]); board.select(-1); board.mark({});
   board.last(null);
   if (task) board.render(task.pos);
