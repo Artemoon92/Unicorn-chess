@@ -1,10 +1,12 @@
 /* ============================================================
-   gen.js — генерация задач (блок F/G, правка 0.4.5).
-   Качество (бюджет теперь фоновый): глубина проверки приёма
-   2 → 3 (+досчёт взятий) для всех режимов и продолжений.
-   Развитие: цель = ТЕМАТИЧЕСКИЕ безопасные ходы (вывод коня/слона
-   к центру, центральная пешка), а не любые в пределах маржи;
-   прочие безопасные ходы — «не цель» с объяснением (modes.js).
+   gen.js — генерация задач (блок F/G, 0.5.0).
+   0.5.0 (чистка E, раунд 0.5): убран мёртвый ogreMove — огр
+   ходит через engine.playMove, наказание через punishMove.
+   Генерация, приём и продолжения без изменений.
+   0.4.5: глубина проверки приёма 2 → 3 (+досчёт взятий) для всех
+   режимов и продолжений; развитие: цель = ТЕМАТИЧЕСКИЕ безопасные
+   ходы (вывод коня/слона к центру, центральная пешка), прочие
+   безопасные — «не цель» с объяснением (modes.js).
    Остальное — как в 0.4.4 (охота по ценности, щит по спасающим).
    ============================================================ */
 (function () {
@@ -13,7 +15,7 @@ window.U = window.U || {};
 var CFG = U.config, C = U.chess, util = U.util;
 var N = C.SIZE, U_ = CFG.SIDE_U, O_ = CFG.SIDE_O;
 var DROP = 1.0;
-var ACCEPT_DEPTH = 3;            // 0.4.5: глубина приёма (было 2)
+var ACCEPT_DEPTH = 3;            // глубина приёма (с 0.4.5)
 var START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 var GAMES = 4;
 
@@ -109,7 +111,7 @@ function acceptance(pos, mode, side, depth) {
     if (!good.length || !traps.length) return null;
     return { good: good, traps: traps, map: map, scores: scores, best: ref };
   }
-  /* Развитие (0.4.5): цель = тематические БЕЗОПАСНЫЕ ходы. */
+  /* Развитие: цель = тематические БЕЗОПАСНЫЕ ходы. */
   traps = scores.filter(function (s) { return s.score <= best - DROP; })
                 .map(function (s) { return s.move; });
   good = scores.filter(function (s) {
@@ -291,14 +293,7 @@ function nextStep(pos, mode, side, level, playedMove) {
   return { reply: reply, pos: p1, good: acc.good, traps: acc.traps, map: acc.map, scores: acc.scores, best: acc.best };
 }
 
-/* ---------- Огр и наказание ---------- */
-function ogreMove(pos, mode, seed, side) {
-  var rng = util.rng(seed);
-  var m = U.engine.playMove(pos, rng);
-  if (m) return m;
-  var ms = C.legalMoves(pos, pos.turn);
-  return ms.length ? ms[0] : null;
-}
+/* ---------- Наказание ---------- */
 function punishMove(pos, childEval) {
   var b = U.engine.bestSearch(pos, ACCEPT_DEPTH - 1);
   if (b) return b.move;
@@ -312,7 +307,7 @@ function validate(mode, pos, side) {
 
 U.gen = {
   makeTask: makeTask, nextStep: nextStep, acceptance: acceptance,
-  ogreMove: ogreMove, punishMove: punishMove, validate: validate,
+  punishMove: punishMove, validate: validate,
   hangingSquares: hangingSquares, legalPos: legalPos, mirrorFen: mirrorFen,
   stepsTarget: stepsTarget, isDevMove: isDevMove
 };
