@@ -1,6 +1,9 @@
 /* ============================================================
    board.js — доска 8×8, спрайты, ввод. Чистый вид+ввод.
    Спрайты — классические силуэты стаунтона; конь — профиль.
+   0.5.0 (чистка E, раунд 0.5): убран мёртвый «призрак хода»
+   (ghost/ghostM/clearGhost) — его никто не вызывал. Перетаскивание
+   фигуры (класс .ghosted в down/move/up) живое, не тронуто.
    Блок B: метки последнего хода, плавный ход/взятие временной
    копией (180/220 мс), чистая отмена анимации; геометрия по
    фактическим клеткам.
@@ -139,7 +142,7 @@ function mount(container, opts) {
   wrap.appendChild(lines);
   container.appendChild(wrap);
 
-  var pos = null, moves = [], ghostM = null, interactive = true, drag = null, anim = null;
+  var pos = null, moves = [], interactive = true, drag = null, anim = null;
   var flipped = false, side = U_;
 
   function center(i) {
@@ -163,14 +166,6 @@ function mount(container, opts) {
   }
   function clearDots() {
     cells.forEach(function (c) { c.classList.remove("dot", "cap"); });
-  }
-  function clearGhost() {
-    if (!ghostM) return;
-    cells[ghostM.from].classList.remove("ghosted");
-    var g = cells[ghostM.to].querySelector(".brd-fig.ghost");
-    if (g && g.parentNode) g.parentNode.removeChild(g);
-    cells[ghostM.to].classList.remove("ghostring");
-    ghostM = null;
   }
   function cancelAnim() {
     if (!anim) return;
@@ -221,7 +216,7 @@ function mount(container, opts) {
     render: function (p) {
       pos = p;
       cancelAnim();
-      clearGhost(); clearDots();
+      clearDots();
       cells.forEach(function (c, i) {
         var old = c.querySelector(".brd-fig");
         if (old && old.parentNode) old.parentNode.removeChild(old);
@@ -284,20 +279,6 @@ function mount(container, opts) {
         }
       }, ms);
     },
-    ghost: function (m) {
-      clearGhost();
-      ghostM = m;
-      cells[m.from].classList.add("ghosted");
-      var p = pos.b[m.from];
-      var g = figSvg(p.s, p.t, "ghost");
-      g.style.position = "absolute";
-      g.style.left = "50%";
-      g.style.top = "50%";
-      g.style.transform = "translate(-50%,-50%)";
-      cells[m.to].appendChild(g);
-      cells[m.to].classList.add("ghostring");
-    },
-    clearGhost: clearGhost,
     lines: function (to, atk, def) {
       while (lines.childNodes.length > 1) lines.removeChild(lines.lastChild);
       var tc = center(to);
