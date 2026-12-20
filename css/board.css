@@ -4,6 +4,9 @@
    Кольца и кружки — фон клетки: псевдоэлементы отданы координатам.
    Доска классическая: координаты и кружки ходов имеют вариант
    для светлой и тёмной клетки.
+   0.5.0 (чистка E, раунд 0.5): убраны стили мёртвого «призрака
+   хода» (.brd-fig.ghost, .ghostring, токен --ghost-ring).
+   Приглушение исходной фигуры при перетаскивании (.ghosted) живо.
    Блок F: при перевороте (класс flipped на сетке) координаты
    переезжают на видимые края: буквы на нижней горизонтали (теперь
    8-я), цифры на правой вертикали (теперь a). Треугольник хода
@@ -103,19 +106,8 @@ var(--dot) 0 30%,transparent 31%);
 background-image:radial-gradient(circle closest-side,
 transparent 0 62%,var(--dot) 63% 78%,transparent 79%);
 }
-/* призрак хода: поверх вражеской фигуры, исходная приглушена */
-.brd-fig.ghost{
-position:absolute;
-left:50%;top:50%;
-transform:translate(-50%,-50%);
-z-index:calc(var(--z-figs) + 1);
-opacity:.62;
-}
-.brd-cell.ghosted .brd-fig:not(.ghost){opacity:.3}
-.brd-cell.ghostring{
-background-image:radial-gradient(circle closest-side,
-transparent 0 66%,var(--ghost-ring) 67% 82%,transparent 83%);
-}
+/* перетаскивание: исходная фигура приглушена, пока тянем копию */
+.brd-cell.ghosted .brd-fig{opacity:.3}
 /* линии: над клетками, под фигурами */
 .brd-lines{
 position:absolute;inset:0;
