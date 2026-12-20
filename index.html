@@ -8,13 +8,13 @@
 <meta name="description" content="Шахматный тренажёр антизевка для детей 5–6 лет: четыре тропы, приём близких по оценке ходов, подсказка после первой ошибки, офлайн без сборки.">
 <title>Единорого-коты спасают принцессу</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23A78BFA'/><path d='M50 16 L58 40 L84 40 L63 55 L71 82 L50 66 L29 82 L37 55 L16 40 L42 40 Z' fill='%23FFD166' stroke='%233A2E55' stroke-width='4' stroke-linejoin='round'/></svg>">
-<link rel="stylesheet" href="css/tokens.css?v=0.4.1">
-<link rel="stylesheet" href="css/base.css?v=0.4.0">
-<link rel="stylesheet" href="css/layout.css?v=0.4.11">
-<link rel="stylesheet" href="css/board.css?v=0.4.3">
-<link rel="stylesheet" href="css/ui.css?v=0.4.5">
-<link rel="stylesheet" href="css/screens.css?v=0.4.9">
-<link rel="stylesheet" href="css/fx.css?v=0.4.0">
+<link rel="stylesheet" href="css/tokens.css?v=0.5.0">
+<link rel="stylesheet" href="css/base.css?v=0.5.0">
+<link rel="stylesheet" href="css/layout.css?v=0.5.0">
+<link rel="stylesheet" href="css/board.css?v=0.5.0">
+<link rel="stylesheet" href="css/ui.css?v=0.5.0">
+<link rel="stylesheet" href="css/screens.css?v=0.5.0">
+<link rel="stylesheet" href="css/fx.css?v=0.5.0">
 </head>
 <body>
 <div id="app" class="app">
@@ -24,57 +24,43 @@
 <noscript><div class="boot-fail">Для игры нужен включённый JavaScript.</div></noscript>
 
 <!-- Порядок подключения менять нельзя. Единственный глобальный U,
-     обычные скрипты без модулей и сборки. Движок-ассистент идёт
-     после chess.js и до gen.js. fenlog.js сразу после config.js.
-     pool.js после gen.js и до game.js: пул воркеров и очередь
-     предгенерации; worker.js создаётся самим pool и в index НЕ
-     подключается. bench.js после achievements и до screens.
+     обычные скрипты без модулей и сборки. engine.js — собственный
+     перебор — идёт после chess.js и до gen.js; библиотека-ассистент
+     (vendor/js-chess-engine) удалена в раунде 0.5. fenlog.js сразу
+     после config.js. pool.js после gen.js и до game.js: пул воркеров
+     и очередь предгенерации; worker.js создаётся самим pool и в
+     index НЕ подключается. bench.js после achievements и до screens.
      Без воркеров (сбой/недоступность) pool считает синхронно.
 
-     Метка ?v = 0.4.N, где N — сколько раз менялся ИМЕННО ЭТОТ файл
-     в раунде 0.4. Не менялся — 0.4.0. Версия раунда в config.VERSION
-     остаётся 0.4.0.
+     Раунд 0.5 — чистка мёртвого кода (блок E). Единая метка
+     ?v=0.5.0 на всех файлах (сброс кэша после чистки),
+     config.VERSION = 0.5.0. Удалено: призрак хода (board/game/css),
+     сердечки (fx/audio/ui/css), ramp/DIFF_RAMP, ogreMove, deco.worn,
+     legacy-ветка fromStr, gameMood и подмигивание, мёртвые константы
+     config и токены, мост к библиотеке и сам vendor.
+     Поведение игры не менялось.
 
-     Итог этого чата — движок и качество задач:
-     • gen 0.4.5: глубина проверки приёма 2→3 (+досчёт взятий) для
-       всех режимов и продолжений; развитие: цель = тематические
-       безопасные ходы (вывод коня/слона к центру, центральная пешка),
-       а не любые в пределах маржи; экспорт isDevMove.
-     • modes 0.4.2: в развитии прочие безопасные ходы — «не цель» с
-       объяснением причины (конь/слон на краю, ранний ферзь/ладья,
-       король в дебюте, крайние пешки); зевки/ловушки как раньше.
-     • Блок G: worker.js + pool 0.4.2 (воркеры, очередь на ключ,
-       prefetch обеих сторон), fenlog 0.4.2 (all()), game 0.4.11
-       (асинхронный старт), bench 0.4.1 (замер скорости).
-     • Принятое ранее: F целиком (обе стороны, переворот, координаты,
-       треугольник, без сердечек, одна кнопка, возврат позиции,
-       «решено» раз за задачу, щит по спасающим, охота по ценности,
-       семь замков, меню «Задачи»/«Карта», убор скрывает рог).
-     ВНЕ этого чата (отдельный чат): интеграция артов замков
-     (screens 0.4.18 / css 0.4.10) и чистка мёртвого кода (блок E).
-     Здесь screens остаётся 0.4.17 (векторная карта), css 0.4.9.
-     Метки ниже — по числу правок каждого файла в раунде 0.4;
-     этот index.html выдаётся один раз в конце блока правок. -->
-<script src="js/config.js?v=0.4.8"></script>
-<script src="js/fenlog.js?v=0.4.2"></script>
-<script src="js/util.js?v=0.4.0"></script>
-<script src="js/characters.js?v=0.4.5"></script>
-<script src="js/save.js?v=0.4.4"></script>
-<script src="js/audio.js?v=0.4.2"></script>
-<script src="js/chess.js?v=0.4.0"></script>
-<script src="vendor/js-chess-engine.js?v=0.4.0"></script>
-<script src="js/engine.js?v=0.4.1"></script>
-<script src="js/gen.js?v=0.4.5"></script>
-<script src="js/pool.js?v=0.4.2"></script>
-<script src="js/board.js?v=0.4.2"></script>
-<script src="js/fx.js?v=0.4.0"></script>
-<script src="js/game.js?v=0.4.11"></script>
-<script src="js/modes.js?v=0.4.2"></script>
-<script src="js/rewards.js?v=0.4.4"></script>
-<script src="js/wardrobe.js?v=0.4.5"></script>
-<script src="js/achievements.js?v=0.4.4"></script>
-<script src="js/bench.js?v=0.4.1"></script>
-<script src="js/screens.js?v=0.4.17"></script>
-<script src="js/main.js?v=0.4.0"></script>
+     Вне этого блока: интеграция артов замков (после перезагрузки
+     картинок в img/castles/) и алгоритмические удешевления. -->
+<script src="js/config.js?v=0.5.0"></script>
+<script src="js/fenlog.js?v=0.5.0"></script>
+<script src="js/util.js?v=0.5.0"></script>
+<script src="js/characters.js?v=0.5.0"></script>
+<script src="js/save.js?v=0.5.0"></script>
+<script src="js/audio.js?v=0.5.0"></script>
+<script src="js/chess.js?v=0.5.0"></script>
+<script src="js/engine.js?v=0.5.0"></script>
+<script src="js/gen.js?v=0.5.0"></script>
+<script src="js/pool.js?v=0.5.0"></script>
+<script src="js/board.js?v=0.5.0"></script>
+<script src="js/fx.js?v=0.5.0"></script>
+<script src="js/game.js?v=0.5.0"></script>
+<script src="js/modes.js?v=0.5.0"></script>
+<script src="js/rewards.js?v=0.5.0"></script>
+<script src="js/wardrobe.js?v=0.5.0"></script>
+<script src="js/achievements.js?v=0.5.0"></script>
+<script src="js/bench.js?v=0.5.0"></script>
+<script src="js/screens.js?v=0.5.0"></script>
+<script src="js/main.js?v=0.5.0"></script>
 </body>
 </html>
