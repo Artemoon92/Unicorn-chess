@@ -1,22 +1,28 @@
 /* ============================================================
-   pool.js — пул воркеров и очередь задач (блок G, 0.4.2).
-   0.4.2: ёмкость очереди считается ОТДЕЛЬНО на каждый ключ
-   (режим+уровень+сторона); prefetch заполняет ОБЕ стороны
-   текущего режима, поэтому следующая задача (любого цвета)
-   всегда готова и берётся из очереди почти мгновенно.
-   Раньше ёмкость тратилась на чужие ключи и «из очереди» не
-   срабатывало. Добавлен clearQueue для изоляции замеров.
-   Настройки: workers auto|1|2|3 (auto=min(2,ядра−1)), queue 0|1|2
-   (на ключ), pregen. Запасной синхронный путь при сбое воркера.
+   pool.js — пул воркеров и очередь задач (блок G, 0.6.0).
+   0.6.0 (Э3, ускорение): «Авто» до 4 потоков на сильных
+   устройствах (на нетбуке по-прежнему 1); очередь по умолчанию 2
+   на ключ; смена размера очереди/предгенерации НЕ перезапускает
+   воркеры (перезапуск только при смене числа потоков); сторож
+   ждёт медленный воркер (30 с) и при зависании перепоручает запрос
+   новому воркеру, а не пересчитывает синхронно в главном потоке —
+   синхронный путь остался лишь последним запасным вариантом.
+   Список used пока шлётся с каждым запросом (ужатие трафика
+   журнала — вместе с worker.js). Ёмкость очереди — на ключ,
+   prefetch заполняет обе стороны текущего режима.
+   0.4.2: ёмкость очереди считается ОТДЕЛЬНО на каждый ключ;
+   clearQueue для изоляции замеров.
+   Настройки: workers auto|1|2|3|4 (auto=min(4,ядра−1)),
+   queue 0|1|2 (на ключ, по умолчанию 2), pregen.
    ============================================================ */
 (function () {
 "use strict";
 window.U = window.U || {};
 var CFG = U.config, util = U.util;
 var PERF_KEY = "unicorn-rescue-perf";
-var TIMEOUT_MS = 8000;
+var TIMEOUT_MS = 30000;
 
-var conf = { workers: "auto", queue: 1, pregen: true };
+var conf = { workers: "auto", queue: 2, pregen: true };
 var workers = [];
 var waitQueue = [];
 var readyQueue = [];
@@ -30,7 +36,7 @@ function loadConf() {
     if (raw) {
       var p = JSON.parse(raw);
       if (p && typeof p === "object") {
-        if (p.workers === "auto" || p.workers === 1 || p.workers === 2 || p.workers === 3) conf.workers = p.workers;
+        if (p.workers === "auto" || p.workers === 1 || p.workers === 2 || p.workers === 3 || p.workers === 4) conf.workers = p.workers;
         if (p.queue === 0 || p.queue === 1 || p.queue === 2) conf.queue = p.queue;
         if (typeof p.pregen === "boolean") conf.pregen = p.pregen;
       }
@@ -42,7 +48,7 @@ function saveConf() {
 }
 function autoCount() {
   var hc = navigator.hardwareConcurrency || 2;
-  return Math.max(1, Math.min(2, hc - 1));
+  return Math.max(1, Math.min(4, hc - 1));
 }
 function desiredCount() {
   return conf.workers === "auto" ? autoCount() : conf.workers;
@@ -127,15 +133,24 @@ function dispatch(rec, req) {
   rec.current = req;
   rec.lastMode = req.mode; rec.lastLevel = req.level;
   rec.lastSeed = req.seed; rec.lastSide = req.side;
+  req.tries = (req.tries || 0) + 1;
   rec.timer = setTimeout(function () {
     if (!rec.current || rec.current.id !== req.id) return;
+    /* Воркер завис: убираем его, ставим нового и перепоручаем
+       запрос, а не пересчитываем синхронно в главном потоке.
+       Синхронный путь — только последний запасной вариант. */
     rec.current = null; rec.busy = false;
     try { rec.w.terminate(); } catch (e) {}
     var i = workers.indexOf(rec);
     if (i >= 0) workers.splice(i, 1);
     var nr = spawn();
-    if (nr) workers.push(nr); else workersAvailable = workers.length > 0;
-    req.cb(syncMake(req.mode, req.level, req.seed, req.side));
+    if (nr) workers.push(nr);
+    workersAvailable = workers.length > 0;
+    if (req.tries >= 2 || !workersAvailable) {
+      req.cb(syncMake(req.mode, req.level, req.seed, req.side));
+    } else {
+      waitQueue.unshift(req);
+    }
     drain();
   }, TIMEOUT_MS);
   try {
@@ -204,11 +219,14 @@ function clearQueue() {
 
 /* ---------- Настройки / lifecycle ---------- */
 function setConfig(patch) {
-  if (patch.workers === "auto" || patch.workers === 1 || patch.workers === 2 || patch.workers === 3) conf.workers = patch.workers;
+  var oldWorkers = conf.workers;
+  if (patch.workers === "auto" || patch.workers === 1 || patch.workers === 2 || patch.workers === 3 || patch.workers === 4) conf.workers = patch.workers;
   if (patch.queue === 0 || patch.queue === 1 || patch.queue === 2) conf.queue = patch.queue;
   if (typeof patch.pregen === "boolean") conf.pregen = patch.pregen;
   saveConf();
-  rebuild();
+  /* Перезапуск воркеров только при смене их числа; смена очереди
+     или предгенерации живые воркеры не трогает. */
+  if (conf.workers !== oldWorkers) rebuild();
 }
 function getConfig() { return { workers: conf.workers, queue: conf.queue, pregen: conf.pregen }; }
 function stats() {
