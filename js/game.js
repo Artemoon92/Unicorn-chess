@@ -1,8 +1,9 @@
 /* ============================================================
-   game.js — игровой цикл (блок F + блок G, 0.5.0).
-   0.5.0 (чистка E, раунд 0.5): убран вызов board.clearGhost()
-   в resetRitual — «призрак хода» удалён из board.js, чистить
-   больше нечего. Игровой цикл без изменений.
+   game.js — игровой цикл (блок F + блок G, 0.5.1).
+   0.5.1: кнопка «Скопировать FEN» — копирует FEN текущей задачи
+   в буфер (navigator.clipboard + запасной способ для file://),
+   подтверждение тостом. Нужно для разбора позиций.
+   0.5.0 (чистка E): убран вызов board.clearGhost() в resetRitual.
    Блок G: старт задачи через pool.take (готовая из очереди) или
    pool.request (воркер); фаза "load" на время счёта, доска неактивна;
    после применения — pool.prefetch для следующей задачи. Токен
@@ -197,6 +198,30 @@ function kitty() {
   U.save.update(function (s) { s.stats.hint++; });
   U.audio.play("sparkle");
   say("Красные клетки бьют огры, зелёные — защищают наши.");
+}
+
+/* ---------- Копирование FEN (0.5.1) ---------- */
+function copyFen() {
+  if (!task) return;
+  var fen = C.toFen(task.pos);
+  function done(ok) {
+    if (U.screens && U.screens.toast) U.screens.toast(ok ? "FEN скопирован" : "FEN: " + fen);
+  }
+  function fallback() {
+    var ta = E("textarea", { style: { position: "fixed", left: "-9999px", opacity: "0" } });
+    ta.value = fen;
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta);
+    done(ok);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(fen).then(function () { done(true); }, fallback);
+  } else {
+    fallback();
+  }
 }
 
 /* ---------- Ход ---------- */
@@ -487,8 +512,10 @@ function mount(container) {
   els.hintNote = E("div", { class: "game-hintnote", text: "откроется после первой ошибки" });
   hintbox.appendChild(els.hintBtn);
   hintbox.appendChild(els.hintNote);
+  els.fen = E("button", { class: "btn", type: "button", text: "Скопировать FEN" });
   controls.appendChild(els.next);
   controls.appendChild(hintbox);
+  controls.appendChild(els.fen);
   var spacer = E("div", { class: "game-side-spacer" });
   els.turn = E("div", { class: "game-turn", dataset: { side: U_ } });
   els.turn.appendChild(turnSvg());
@@ -529,6 +556,7 @@ function mount(container) {
   board = U.board.mount(els.boardWrap, { onCell: onCell });
   els.hintBtn.addEventListener("click", kitty);
   els.next.addEventListener("click", nextTask);
+  els.fen.addEventListener("click", copyFen);
   els.chestOpen.addEventListener("click", openChest);
   els.chestNext.addEventListener("click", nextMission);
   mql = window.matchMedia("(max-width:900px)");
