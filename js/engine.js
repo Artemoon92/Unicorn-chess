@@ -1,9 +1,14 @@
 /* ============================================================
-   engine.js — собственный перебор задач (блок F, 0.5.0).
-   Подключается после chess.js, до gen.js. Библиотека-ассистент
-   (vendor/js-chess-engine) и мост к ней удалены в 0.5.0 (чистка E):
-   в игре они не использовались, воркер их и так не грузил.
-   Легальность — всегда за chess.js; engine только оценивает.
+   engine.js — собственный перебор задач (блок F, 0.5.2).
+   Подключается после chess.js, до gen.js. Легальность — всегда за
+   chess.js; engine только оценивает.
+
+   0.5.2 (досчёт взятий): мат/пат ловятся и на горизонте досчёта
+   (раньше там считался только материал — пат выглядел выигрышем,
+   мат — просто взятием). Под шахом «стоять на месте» нельзя:
+   ищем все уходы от шаха, а не только взятия. Отсечение по дельте
+   учитывает прибавку от превращения; тихие превращения тоже
+   досчитываются. Мат оценивается по расстоянию (MATE - ply).
 
    Перебор: negamax + альфа-бета + досчёт взятий (quiescence).
    Оценка в пешках: материал + мелкие поправки за центр/развитие.
@@ -68,21 +73,35 @@ function staticEval(pos, side) {
   return s;
 }
 
-/* Досчёт взятий до «тихой» позиции: убирает эффект горизонта. */
-function quiesce(pos, alpha, beta, qd) {
+/* Прибавка от превращения для отсечения по дельте. */
+function promoGain(m) { return m.promo ? (val(m.promo) - val("P")) : 0; }
+
+/* Досчёт до «тихой» позиции (0.5.2):
+   — мат/пат ловятся и здесь, а не только в переборе;
+   — под шахом «стоять на месте» нельзя: ищем все уходы;
+   — без шаха — stand-pat + взятия/превращения с отсечением по дельте. */
+function quiesce(pos, alpha, beta, qd, ply) {
   var side = pos.turn;
+  var ms = C.legalMoves(pos, side);
+  if (!ms.length) return C.inCheck(pos, side) ? -(MATE - ply) : 0;
+  var check = C.inCheck(pos, side);
   var stand = staticEval(pos, side);
-  if (stand >= beta) return stand;
-  if (stand > alpha) alpha = stand;
-  if (qd <= 0) return alpha;
-  var ms = C.legalMoves(pos, side).filter(function (m) { return m.capture; });
-  orderMoves(pos, ms);
-  var best = stand;
-  for (var i = 0; i < ms.length; i++) {
-    var m = ms[i];
-    /* отсечение по дельте: заведомо не дотянет до alpha */
-    if (stand + victimVal(pos, m) + 1 < alpha) continue;
-    var sc = -quiesce(C.applyMove(pos, m), -beta, -alpha, qd - 1);
+  if (!check) {
+    if (stand >= beta) return stand;
+    if (stand > alpha) alpha = stand;
+    if (qd <= 0) return stand;
+  } else if (qd <= 0) {
+    /* Предел продления шахов: статическая оценка как приближение. */
+    return stand;
+  }
+  var ms2 = check ? ms : ms.filter(function (m) { return m.capture || m.promo; });
+  orderMoves(pos, ms2);
+  var best = check ? -INF : stand;
+  for (var i = 0; i < ms2.length; i++) {
+    var m = ms2[i];
+    /* Отсечение по дельте (без шаха): заведомо не дотянет до alpha. */
+    if (!check && stand + victimVal(pos, m) + promoGain(m) + 1 < alpha) continue;
+    var sc = -quiesce(C.applyMove(pos, m), -beta, -alpha, qd - 1, ply + 1);
     if (sc > best) best = sc;
     if (best > alpha) alpha = best;
     if (alpha >= beta) break;
@@ -94,7 +113,7 @@ function negamax(pos, depth, alpha, beta, ply) {
   var side = pos.turn;
   var ms = C.legalMoves(pos, side);
   if (!ms.length) return C.inCheck(pos, side) ? -(MATE - ply) : 0;
-  if (depth <= 0) return quiesce(pos, alpha, beta, 8);
+  if (depth <= 0) return quiesce(pos, alpha, beta, 8, ply);
   orderMoves(pos, ms);
   var best = -INF;
   for (var i = 0; i < ms.length; i++) {
