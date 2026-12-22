@@ -1,13 +1,19 @@
 /* ============================================================
-   gen.js — генерация задач (блок F/G, 0.5.0).
+   gen.js — генерация задач (блок F/G, 0.5.2).
+   0.5.2 (охота): приём охоты переведён на перебор (глубина 3 +
+   досчёт взятий). Цель = взятие, выигрывающее материал и близкое
+   к лучшему ходу (в пределах полпешки); ловушка = взятие, теряющее
+   материал. Корзины good/traps не пересекаются; защищённая жертва,
+   взятая более дешёвой фигурой (пешка берёт ферзя), теперь ЦЕЛЬ, а
+   не ловушка. Поля best и scores в охоте — в пешках, как в других
+   режимах. Прежняя статическая «даровость» осталась только дешёвым
+   отсевом перед перебором. Требует modes.js 0.5.2 (порядок приёмки).
    0.5.0 (чистка E, раунд 0.5): убран мёртвый ogreMove — огр
    ходит через engine.playMove, наказание через punishMove.
-   Генерация, приём и продолжения без изменений.
-   0.4.5: глубина проверки приёма 2 → 3 (+досчёт взятий) для всех
-   режимов и продолжений; развитие: цель = ТЕМАТИЧЕСКИЕ безопасные
-   ходы (вывод коня/слона к центру, центральная пешка), прочие
-   безопасные — «не цель» с объяснением (modes.js).
-   Остальное — как в 0.4.4 (охота по ценности, щит по спасающим).
+   0.4.5: глубина проверки приёма 3 (+досчёт взятий); развитие:
+   цель = ТЕМАТИЧЕСКИЕ безопасные ходы (вывод коня/слона к центру,
+   центральная пешка), прочие безопасные — «не цель» с объяснением
+   (modes.js). Щит — по спасающим.
    ============================================================ */
 (function () {
 "use strict";
@@ -71,22 +77,36 @@ function acceptance(pos, mode, side, depth) {
   var ms0 = C.legalMoves(pos, side);
   if (!ms0.length) return null;
 
-  /* Охота: статически по ценности дарового взятия. */
+  /* Охота: выгодное взятие, проверенное перебором (0.5.2).
+     Цель = взятие, выигрывающее материал и близкое к лучшему ходу;
+     ловушка = взятие, теряющее материал. Корзины не пересекаются. */
   if (mode === "hunt") {
-    var free = [], traps = [];
-    ms0.forEach(function (m) {
-      var e = C.evaluateMove(pos, m, map);
-      if (m.capture && !e.victimGuarded) free.push({ m: m, v: victimValue(pos, m) });
-      if (m.capture && e.victimGuarded) traps.push(m);
-      else if (e.hanging.length) traps.push(m);
+    var enemy = opp(side);
+    /* Дешёвый отсев: есть хоть одно статически даровое/выгодное взятие
+       (жертва без защиты, либо жертва дороже атакующего). */
+    var hasCandidate = ms0.some(function (m) {
+      if (!m.capture) return false;
+      var vsq = m.ep ? C.idx(fileOf(m.to), rankOf(m.from)) : m.to;
+      var guarded = map[enemy][vsq].length > 0;
+      var mover = pos.b[m.from];
+      var mv = mover ? (CFG.PIECE_VALUE[mover.t] || 0) : 0;
+      return !guarded || victimValue(pos, m) > mv;
     });
-    if (!free.length || !traps.length) return null;
-    var bestV = 0;
-    free.forEach(function (f) { if (f.v > bestV) bestV = f.v; });
-    var good = free.filter(function (f) { return f.v >= bestV - CFG.SEARCH_MARGIN; })
-                   .map(function (f) { return f.m; });
-    if (!good.length) return null;
-    return { good: good, traps: traps, map: map, scores: [], best: bestV };
+    if (!hasCandidate) return null;
+    var hScores = U.engine.scoreMoves(pos, side, depth);
+    if (!hScores.length) return null;
+    var hBest = hScores[0].score;
+    var caps = hScores.filter(function (s) { return s.move.capture; });
+    if (!caps.length) return null;
+    var bestCap = caps[0].score;
+    /* Нужно реальное выигрышное взятие (>= пешки), близкое к лучшему ходу. */
+    if (bestCap < 1.0 || bestCap < hBest - CFG.SEARCH_MARGIN) return null;
+    var hGood = caps.filter(function (s) { return s.score >= bestCap - CFG.SEARCH_MARGIN; })
+                    .map(function (s) { return s.move; });
+    var hTraps = caps.filter(function (s) { return s.score <= bestCap - DROP; })
+                     .map(function (s) { return s.move; });
+    if (!hGood.length || !hTraps.length) return null;
+    return { good: hGood, traps: hTraps, map: map, scores: hScores, best: hBest };
   }
 
   /* Дешёвый отсев без темы до перебора. */
