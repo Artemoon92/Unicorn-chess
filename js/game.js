@@ -1,5 +1,8 @@
 /* ============================================================
-   game.js — игровой цикл (блок F + блок G, 0.5.1).
+   game.js — игровой цикл (блок F + блок G, 0.5.11).
+   0.5.11: вводные и служебные фразы упрощены (простые слова,
+   естественные предложения), в одном стиле с modes.js. Логика
+   игры без изменений.
    0.5.1: кнопка «Скопировать FEN» — копирует FEN текущей задачи
    в буфер (navigator.clipboard + запасной способ для file://),
    подтверждение тостом. Нужно для разбора позиций.
@@ -17,11 +20,11 @@ var CFG = U.config, C = U.chess, util = U.util, E = util.el, S = util.svg;
 var U_ = CFG.SIDE_U, O_ = CFG.SIDE_O;
 var INK = "#3A2E55", GOLD = "#FFD166", GOLDD = "#EFA93B", CREAM = "#FFF6E9";
 var START = {
-  develop: "Дебют: развивай фигуры, захватывай центр",
-  hunt: "Найди незащищённую фигуру огра и забери!",
-  shield: "Найди свою фигуру под боем — защити или отступи!"
+  develop: "Выводи коней и слонов, занимай центр.",
+  hunt: "Съешь фигуру огра и не потеряй свою.",
+  shield: "Твоя фигура под боем. Спаси её."
 };
-var EXPERT_START = "Оглянись: что здесь надо сделать?";
+var EXPERT_START = "Догадайся сам, что здесь нужно сделать.";
 
 var root = null, board = null, els = {};
 var task = null, map = null, selected = -1;
@@ -115,7 +118,7 @@ function applyTask(t, mode, base, side) {
   } else if (task.expert) {
     say(EXPERT_START);
   } else if (base === "hunt" && task.stepsTarget > 1) {
-    say("Охота в несколько ходов: забери первую добычу!");
+    say("Охота в несколько ходов. Забери первую добычу!");
   } else {
     say(START[base] || START.develop);
   }
@@ -180,7 +183,7 @@ function selectPiece(i) {
   selected = i;
   board.select(i);
   board.setMoves(C.legalFrom(task.pos, i));
-  say("Куда пойдёт?");
+  say("Куда пойдёт фигура?");
 }
 
 /* ---------- Подсказка ---------- */
@@ -197,7 +200,7 @@ function kitty() {
   kitUsed = true;
   U.save.update(function (s) { s.stats.hint++; });
   U.audio.play("sparkle");
-  say("Красные клетки бьют огры, зелёные — защищают наши.");
+  say("Красные клетки бьют огры. Зелёные защищают наши фигуры.");
 }
 
 /* ---------- Копирование FEN (0.5.1) ---------- */
@@ -277,7 +280,7 @@ function solved(e, m) {
     if (st) {
       mood("joy", true);
       U.audio.play("sparkle");
-      say("Есть первая добыча! Огр отвечает…");
+      say("Первая добыча! Огр отвечает…");
       later(function () { advanceStep(st); }, 900);
       return;
     }
@@ -333,7 +336,7 @@ function notGoal(msg) {
   U.audio.play("hint");
   mood("idle");
   if (task.expert) say("Это задача: " + U.modes.get(task.baseMode).kid + ". " + (msg || ""));
-  else say(msg || "Хорошо, но найдём лучше.");
+  else say(msg || "Хорошо, но можно найти ход лучше.");
   if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.piece });
   later(function () {
     resetRitual();
@@ -357,7 +360,7 @@ function blunder(e, m) {
   var pm = U.gen.punishMove(e.pos, e);
   if (pm) {
     board.lines(pm.to, [pm.from], []);
-    say("Огр с " + C.sqName(pm.from) + " съел фигуру. Посмотри, почему так вышло.");
+    say("Огр съел фигуру с " + C.sqName(pm.from) + ". Посмотри, почему так вышло.");
     later(function () {
       var punishPos = C.applyMove(e.pos, pm);
       var ogrePiece = e.pos.b[pm.from];
@@ -372,20 +375,20 @@ function blunder(e, m) {
           later(function () {
             resetRitual();
             mood("idle");
-            if (justUnlocked) say("Подсказка открыта! Нажми — увидишь угрозы и защиту.");
-            else say("Ничего! Попробуй другой ход.");
+            if (justUnlocked) say("Подсказка открыта! Нажми — увидишь, кто бьёт и кто защищает.");
+            else say("Ничего страшного! Попробуй другой ход.");
             if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
           }, 900);
         }
       });
     }, 520);
   } else {
-    say("Огр чуть не съел фигуру! Проверь защиту.");
+    say("Огр чуть не съел фигуру! Проверь, кто её бьёт.");
     later(function () {
       resetRitual();
       mood("idle");
-      if (justUnlocked) say("Подсказка открыта! Нажми — увидишь угрозы и защиту.");
-      else say("Ничего! Попробуй другой ход.");
+      if (justUnlocked) say("Подсказка открыта! Нажми — увидишь, кто бьёт и кто защищает.");
+      else say("Ничего страшного! Попробуй другой ход.");
       if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
     }, 1500);
   }
@@ -397,11 +400,11 @@ function chestArt() {
   var body = S("g");
   body.appendChild(S("rect", { x: 14, y: 40, width: 92, height: 46, rx: 8, fill: GOLD, stroke: INK, "stroke-width": 3 }));
   body.appendChild(S("rect", { x: 17, y: 58, width: 86, height: 8, fill: GOLDD }));
-  body.appendChild(S("rect", { x: 52, y: 52, width: 16, height: 18, rx: 3, fill: CREAM, stroke: INK, "stroke-width": 2.5 }));
-  body.appendChild(S("circle", { cx: 60, cy: 61, r: 2.6, fill: INK }));
+  body.appendChild(S("rect", { x: 52, y: 42, width: 16, height: 18, rx: 2, fill: CREAM, stroke: INK, "stroke-width": 2 }));
+  body.appendChild(S("circle", { cx: 60, cy: 51, r: 2.6, fill: INK }));
   var lid = S("g", { class: "chest-lid" });
-  lid.appendChild(S("path", { d: "M14,40 L14,30 A46,26 0 0 1 106,30 L106,40 Z", fill: GOLDD, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" }));
-  lid.appendChild(S("path", { d: "M22,32 A40,20 0 0 1 98,32", fill: "none", stroke: GOLD, "stroke-width": 4, "stroke-linecap": "round" }));
+  lid.appendChild(S("path", { d: "M14 40 L14 30 A46 26 0 0 1 106 30 L106 40 Z", fill: GOLDD, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" }));
+  lid.appendChild(S("path", { d: "M22 32 A40 26 0 0 1 98 32", fill: "none", stroke: GOLD, "stroke-width": 4, "stroke-linecap": "round" }));
   art.appendChild(body);
   art.appendChild(lid);
   els.chestLid = lid;
@@ -411,7 +414,7 @@ function paddedViewBox(id, k) {
   var p = String(U.wardrobe.decoViewBox(id)).split(/\s+/).map(Number);
   if (p.length !== 4 || p.some(function (n) { return !isFinite(n); })) return "0 0 200 210";
   var dx = p[2] * k, dy = p[3] * k;
-  return [p[0] - dx, p[1] - dy, p[2] + dx * 2, p[3] + dy * 2].join(" ");
+  return [p[0] - dx, p[1] - dy, p[2] * (1 + 2 * k), p[3] * (1 + 2 * k)].join(" ");
 }
 function showItem(item) {
   els.chestItem.textContent = "";
@@ -454,9 +457,9 @@ function showChest() {
 function openChest() {
   els.chestOpen.disabled = true;
   U.audio.play("chest");
-  els.chestLid.style.transformOrigin = "14px 40px";
-  els.chestLid.style.transition = "transform .45s cubic-bezier(.2,1.3,.4,1)";
-  els.chestLid.style.transform = "rotate(-34deg) translate(-3px,-5px)";
+  els.chestLid.style.transformOrigin = "60px 40px";
+  els.chestLid.style.transition = "transform .6s cubic-bezier(.2,1.3,.4,1)";
+  els.chestLid.style.transform = "rotate(-34deg) translate(0,-6px)";
   var item = U.rewards.grantChest();
   if (!item) {
     els.chestMsg.textContent = "Все украшения уже твои!";
@@ -467,8 +470,8 @@ function openChest() {
   }
   showItem(item);
   later(function () {
-    U.audio.play("sparkle");
     els.chestNext.disabled = false;
+    U.audio.play("sparkle");
   }, 700);
 }
 function nextMission() {
@@ -483,16 +486,15 @@ function nextTask() {
 
 /* ---------- Замок подсказки ---------- */
 function lockSvg() {
-  var s = S("svg", { class: "hint-lock", viewBox: "0 0 20 20", "aria-hidden": "true" });
-  s.appendChild(S("path", { d: "M6,9 V6 a4,4 0 0 1 8,0 V9", fill: "none", stroke: INK, "stroke-width": 2.4, "stroke-linecap": "round" }));
-  s.appendChild(S("rect", { x: 4, y: 9, width: 12, height: 9, rx: 2, fill: GOLD, stroke: INK, "stroke-width": 2 }));
-  s.appendChild(S("circle", { cx: 10, cy: 13.5, r: 1.6, fill: INK }));
-  return s;
+  var svg = S("svg", { class: "hint-lock", viewBox: "0 0 24 24", "aria-hidden": "true" });
+  svg.appendChild(S("path", { d: "M8 10 V7 a4 4 0 0 1 8 0 v3", fill: "none", stroke: "currentColor", "stroke-width": 2.2, "stroke-linecap": "round" }));
+  svg.appendChild(S("rect", { x: 5.5, y: 10, width: 13, height: 9, rx: 2, fill: "currentColor" }));
+  return svg;
 }
 function turnSvg() {
-  var s = S("svg", { class: "turn-tri", viewBox: "0 0 100 90", "aria-hidden": "true" });
-  s.appendChild(S("path", { d: "M50,10 L90,80 L10,80 Z" }));
-  return s;
+  var svg = S("svg", { class: "turn-tri", viewBox: "0 0 20 20", "aria-hidden": "true" });
+  svg.appendChild(S("path", { d: "M10 4 L16 15 H4 Z", fill: "currentColor" }));
+  return svg;
 }
 
 /* ---------- Монтирование ---------- */
@@ -520,7 +522,7 @@ function mount(container) {
   els.turn = E("div", { class: "game-turn", dataset: { side: U_ } });
   els.turn.appendChild(turnSvg());
   els.trail = E("div", { class: "game-trail" });
-  els.hero = E("div", { class: "game-hero", dataset: { mood: "idle" } });
+  els.hero = E("div", { class: "game-hero" });
   side.appendChild(els.ogre);
   side.appendChild(controls);
   side.appendChild(spacer);
@@ -571,7 +573,7 @@ function destroy() {
   clearTimeout(heroTimer);
   heroApi = null;
   if (ogreApi) { ogreApi.destroy(); ogreApi = null; }
-  if (mql && mqlFn) {
+  if (mql) {
     if (mql.removeEventListener) mql.removeEventListener("change", mqlFn);
     else if (mql.removeListener) mql.removeListener(mqlFn);
   }
