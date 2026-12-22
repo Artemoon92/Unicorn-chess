@@ -50,26 +50,39 @@
      напряжение в приёме, слой принципов, реальный банк, рокировка и
      «тактика важнее». Щит — спасение близко к лучшему, безопасное
      спасение не ловушка. Журнал без повторов; продолжение не прячет
-     взятие огра. Фразы упрощены. Порядок подключения не менялся. -->
-<script src="js/config.js?v=0.5.0"></script>
+     взятие огра. Фразы упрощены. Порядок подключения не менялся.
+
+     Раунд 0.6 — ускорение расчёта (блок A, Э1–Э5 + блок C).
+     Метки по файлам (своя нумерация у каждого): config/chess/
+     engine/game/bench/screens = 0.6.0, pool = 0.6.2. Неизменённые
+     файлы держат прежние метки (gen/modes 0.5.11, остальные 0.5.0).
+     chess.js — ход с откатом + кэш королей; engine.js — таблица
+     перестановок + порядок ходов; pool.js — до 4 потоков, очередь 2,
+     сторож ждёт, журнал по изменению, requestCalc; worker.js — calc
+     (nextStep/punish) в фоне; game.js — ответ огра и наказание через
+     requestCalc («Огр думает…», токен старта); bench.js — замер
+     фоновых операций; screens.js — пункт «4» и имена спискам (блок C).
+     Глубины/бюджеты/пороги приёма не менялись. Порядок подключения
+     не менялся. -->
+<script src="js/config.js?v=0.6.0"></script>
 <script src="js/fenlog.js?v=0.5.0"></script>
 <script src="js/util.js?v=0.5.0"></script>
 <script src="js/characters.js?v=0.5.0"></script>
 <script src="js/save.js?v=0.5.0"></script>
 <script src="js/audio.js?v=0.5.0"></script>
-<script src="js/chess.js?v=0.5.0"></script>
-<script src="js/engine.js?v=0.5.11"></script>
+<script src="js/chess.js?v=0.6.0"></script>
+<script src="js/engine.js?v=0.6.0"></script>
 <script src="js/gen.js?v=0.5.11"></script>
-<script src="js/pool.js?v=0.5.0"></script>
+<script src="js/pool.js?v=0.6.2"></script>
 <script src="js/board.js?v=0.5.0"></script>
 <script src="js/fx.js?v=0.5.0"></script>
-<script src="js/game.js?v=0.5.11"></script>
+<script src="js/game.js?v=0.6.0"></script>
 <script src="js/modes.js?v=0.5.11"></script>
 <script src="js/rewards.js?v=0.5.0"></script>
 <script src="js/wardrobe.js?v=0.5.0"></script>
 <script src="js/achievements.js?v=0.5.0"></script>
-<script src="js/bench.js?v=0.5.0"></script>
-<script src="js/screens.js?v=0.5.0"></script>
+<script src="js/bench.js?v=0.6.0"></script>
+<script src="js/screens.js?v=0.6.0"></script>
 <script src="js/main.js?v=0.5.0"></script>
 </body>
 </html>
