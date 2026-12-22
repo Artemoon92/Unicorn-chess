@@ -1,8 +1,16 @@
 /* ============================================================
-   engine.js — собственный перебор задач (блок F, 0.5.3).
+   engine.js — собственный перебор задач (блок F, 0.6.2).
    Подключается после chess.js, до gen.js. Легальность — всегда за
    chess.js; engine только оценивает.
 
+   0.6.2 (Э2, ускорение): таблица перестановок (запоминание
+   посчитанных позиций с флагами EXACT/LOWER/UPPER и нормировкой
+   матовых оценок по ply), порядок ходов с «убийцами» и историей
+   (сначала взятия MVV-LVA, затем тихие ходы, уже отсекавшие
+   перебор). Ключ позиции — доска+очередь+права+ep+глубина+оценка;
+   кэш только для глубины >= 2, матовые оценки нормируются, память
+   ограничена. Оценки ходов и порядок результатов ТОЧНЫЕ — тот же
+   seed даёт ту же задачу. Глубины/бюджеты/пороги не менялись.
    0.5.3 (развитие): добавлен ОТДЕЛЬНЫЙ слой дебютных принципов
    (evaluateDevelop) и возможность считать перебор с произвольной
    оценкой (scoreMoves/bestSearch/quietBest принимают eval). Охота и
@@ -35,19 +43,62 @@ var U_ = CFG.SIDE_U;
 
 var MATE = 1000, INF = 1e9;
 
+/* ---------- Таблица перестановок и эвристики порядка ----------
+   Кэш только точных/граничных оценок negamax (глубина >= 2).
+   Матовые оценки нормируются по ply, чтобы расстояние до мата не
+   зависело от глубины, на которой позиция встретилась. Порядок
+   ходов влияет только на скорость отсечения, не на точные оценки
+   при полном окне в корне. */
+var TT = new Map();
+var TT_MAX = 120000;
+var MATE_THRESH = MATE - 200;
+var EXACT = 0, LOWER = 1, UPPER = 2;
+var killers = [], history = {};
+
+function posKey(pos, depth, ev) {
+  var b = pos.b, s = "";
+  for (var i = 0; i < b.length; i++) {
+    var p = b[i];
+    s += p ? (p.s === U_ ? p.t : p.t.toLowerCase()) : ".";
+  }
+  return s + pos.turn + (pos.rights || "-") + (pos.ep == null ? "-" : pos.ep) +
+    "|" + depth + "|" + (ev === developEval ? "d" : "s");
+}
+function ttStore(v, ply) {
+  if (v > MATE_THRESH) return v + ply;
+  if (v < -MATE_THRESH) return v - ply;
+  return v;
+}
+function ttLoad(v, ply) {
+  if (v > MATE_THRESH) return v - ply;
+  if (v < -MATE_THRESH) return v + ply;
+  return v;
+}
+
 function val(t) { return CFG.PIECE_VALUE[t] || 0; }
 function victimVal(pos, m) {
   if (m.ep) return val("P");
   var p = pos.b[m.to];
   return p ? val(p.t) : 0;
 }
-/* Порядок ходов: взятия первыми (дорогая жертва — дешёвый атакующий). */
-function orderMoves(pos, ms) {
-  function key(m) {
-    var mover = pos.b[m.from];
-    return (m.capture ? 10 * victimVal(pos, m) - val(mover ? mover.t : "P") : 0) + (m.promo ? 9 : 0);
+/* Порядок ходов: ход из таблицы первым, взятия MVV-LVA, превращения,
+   «убийцы» и история для тихих ходов. Ключи считаются один раз. */
+function moveKey(pos, m, ply, ttMove) {
+  if (ttMove && m.from === ttMove.from && m.to === ttMove.to && m.promo === ttMove.promo) return 1e9;
+  var mover = pos.b[m.from];
+  if (m.capture) return 1e6 + 10 * victimVal(pos, m) - val(mover ? mover.t : "P") + (m.promo ? 9 : 0);
+  if (m.promo) return 1e5 + 9;
+  var k = killers[ply];
+  if (k) {
+    if (k[0] && k[0].from === m.from && k[0].to === m.to) return 9e4;
+    if (k[1] && k[1].from === m.from && k[1].to === m.to) return 8e4;
   }
-  ms.sort(function (a, b) { return key(b) - key(a); });
+  return history[m.from * 64 + m.to] || 0;
+}
+function orderMoves(pos, ms, ply, ttMove) {
+  var dec = ms.map(function (m) { return { m: m, k: moveKey(pos, m, ply, ttMove) }; });
+  dec.sort(function (a, b) { return b.k - a.k; });
+  for (var i = 0; i < ms.length; i++) ms[i] = dec[i].m;
   return ms;
 }
 
@@ -128,7 +179,7 @@ function quiesce(pos, alpha, beta, qd, ply, ev) {
     return stand;
   }
   var ms2 = check ? ms : ms.filter(function (m) { return m.capture || m.promo; });
-  orderMoves(pos, ms2);
+  orderMoves(pos, ms2, ply, null);
   var best = check ? -INF : stand;
   for (var i = 0; i < ms2.length; i++) {
     var m = ms2[i];
@@ -147,13 +198,42 @@ function negamax(pos, depth, alpha, beta, ply, ev) {
   var ms = C.legalMoves(pos, side);
   if (!ms.length) return C.inCheck(pos, side) ? -(MATE - ply) : 0;
   if (depth <= 0) return quiesce(pos, alpha, beta, 8, ply, ev);
-  orderMoves(pos, ms);
-  var best = -INF;
+  var alphaOrig = alpha;
+  var key = depth >= 2 ? posKey(pos, depth, ev) : null;
+  var ttMove = null;
+  if (key) {
+    var e = TT.get(key);
+    if (e) {
+      ttMove = e.move;
+      if (e.d >= depth) {
+        var v = ttLoad(e.v, ply);
+        if (e.flag === EXACT) return v;
+        if (e.flag === LOWER && v >= beta) return v;
+        if (e.flag === UPPER && v <= alpha) return v;
+      }
+    }
+  }
+  orderMoves(pos, ms, ply, ttMove);
+  var best = -INF, bestMove = null;
   for (var i = 0; i < ms.length; i++) {
-    var sc = -negamax(C.applyMove(pos, ms[i]), depth - 1, -beta, -alpha, ply + 1, ev);
-    if (sc > best) best = sc;
+    var m = ms[i];
+    var sc = -negamax(C.applyMove(pos, m), depth - 1, -beta, -alpha, ply + 1, ev);
+    if (sc > best) { best = sc; bestMove = m; }
     if (best > alpha) alpha = best;
-    if (alpha >= beta) break;
+    if (alpha >= beta) {
+      if (!m.capture && !m.promo) {
+        var k = killers[ply] || (killers[ply] = [null, null]);
+        if (!k[0] || k[0].from !== m.from || k[0].to !== m.to) { k[1] = k[0]; k[0] = m; }
+        var hi = m.from * 64 + m.to;
+        history[hi] = (history[hi] || 0) + depth * depth;
+      }
+      break;
+    }
+  }
+  if (key) {
+    if (TT.size > TT_MAX) TT.clear();
+    var flag = best <= alphaOrig ? UPPER : (best >= beta ? LOWER : EXACT);
+    TT.set(key, { d: depth, flag: flag, v: ttStore(best, ply), move: bestMove });
   }
   return best;
 }
@@ -162,6 +242,7 @@ function negamax(pos, depth, alpha, beta, ply, ev) {
 function scoreMoves(pos, side, depth, ev) {
   depth = depth == null ? CFG.SEARCH_DEPTH : depth;
   ev = ev || staticEval;
+  killers = []; history = {};
   var ms = C.legalMoves(pos, side);
   var out = [];
   for (var i = 0; i < ms.length; i++) {
