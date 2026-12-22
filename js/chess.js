@@ -1,5 +1,11 @@
 /* ============================================================
    chess.js — ядро шахмат (§3–4). Пятый <script>.
+   0.6.1 (Э1, ускорение): клетки королей запоминаются в позиции
+   (поле k), легальность и флаг шаха проверяются ходом с откатом на
+   одной доске без копии массива и без повторного поиска короля.
+   Порядок ходов, поля хода и внешнее поведение не изменились —
+   тот же seed даёт ту же задачу. Публичный applyMove по-прежнему
+   возвращает независимую позицию.
    0.5.0 (чистка E, раунд 0.5): из fromStr убрана переходная
    legacy-ветка (64 клетки + сторона) — gen.js и банк давно на
    FEN; fromStr теперь просто вызывает fromFen. Правила, карта
@@ -70,22 +76,27 @@
     return {
       b: new Array(N * N).fill(null),
       turn: turn || U_,
-      rights: "-", ep: null, half: 0, full: 1
+      rights: "-", ep: null, half: 0, full: 1,
+      k: { u: -1, o: -1 }
     };
   }
   function clonePos(p) {
     return {
       b: p.b.slice(), turn: p.turn,
       rights: p.rights || "-", ep: p.ep == null ? null : p.ep,
-      half: p.half || 0, full: p.full || 1
+      half: p.half || 0, full: p.full || 1,
+      k: p.k ? { u: p.k.u, o: p.k.o } : null
     };
   }
   function kingSq(pos, side) {
+    if (pos.k) return pos.k[side];
+    var k = { u: -1, o: -1 };
     for (var i = 0; i < pos.b.length; i++) {
       var p = pos.b[i];
-      if (p && p.t === "K" && p.s === side) return i;
+      if (p && p.t === "K") k[p.s] = i;
     }
-    return -1;
+    pos.k = k;
+    return k[side];
   }
   function count(pos) {
     var n = 0;
@@ -359,40 +370,90 @@
     if (p.t === "K") rights = stripRights(rights, side === U_ ? "KQ" : "kq");
     if (p.t === "R" && CORNER[m.from]) rights = stripRights(rights, CORNER[m.from]);
     if (CORNER[m.to]) rights = stripRights(rights, CORNER[m.to]);
+    var kk = { u: kingSq(pos, U_), o: kingSq(pos, O_) };
+    if (p.t === "K") kk[side] = m.to;
     return {
       b: b, turn: opponent(side), rights: rights, ep: ep,
-      half: half, full: (pos.full || 1) + (side === O_ ? 1 : 0)
+      half: half, full: (pos.full || 1) + (side === O_ ? 1 : 0),
+      k: kk
     };
   }
 
   /* ---------- Легальность: симуляция + флаг шаха ---------- */
+  /* Ход с откатом на одной доске: легальность и флаг шаха без
+     копии массива и без повторного поиска короля. Клетки королей
+     берём из кэша позиции; доска всегда возвращается в исходное
+     состояние. Порядок и поля ходов прежние. */
+  function tryMove(pos, m, side, enemy, ks, ek, wantCheck) {
+    var b = pos.b, from = m.from, to = m.to;
+    var mover = b[from], taken = b[to];
+    var epSq = -1, epPiece = null, rookFrom = -1, rookTo = -1, rookPiece = null;
+    b[from] = null;
+    if (m.ep) {
+      epSq = idx(fileOf(to), rankOf(from));
+      epPiece = b[epSq];
+      b[epSq] = null;
+      b[to] = mover;
+    } else {
+      b[to] = m.promo ? { t: m.promo, s: side } : mover;
+    }
+    if (m.castle) {
+      var hr = rankOf(from);
+      if (m.castle === "K") { rookFrom = idx(7, hr); rookTo = idx(5, hr); }
+      else { rookFrom = idx(0, hr); rookTo = idx(3, hr); }
+      rookPiece = b[rookFrom];
+      b[rookTo] = rookPiece;
+      b[rookFrom] = null;
+    }
+    var kAfter = mover.t === "K" ? to : ks;
+    var legal = kAfter >= 0 && !isAttacked(pos, kAfter, enemy);
+    if (legal && wantCheck) {
+      var ekAfter = to === ek ? -1 : ek;
+      m.check = ekAfter >= 0 && isAttacked(pos, ekAfter, side);
+    }
+    b[from] = mover;
+    b[to] = taken;
+    if (epSq >= 0) b[epSq] = epPiece;
+    if (rookFrom >= 0) { b[rookFrom] = rookPiece; b[rookTo] = null; }
+    return legal;
+  }
   function legalFrom(pos, i) {
     var p = pos.b[i];
     if (!p) return [];
     var side = p.s, enemy = opponent(side);
-    var out = [];
-    pseudoMoves(pos, i).forEach(function (m) {
-      var after = applyMove(pos, m);
-      var k = kingSq(after, side);
-      if (k >= 0 && isAttacked(after, k, enemy)) return;
-      var ek = kingSq(after, enemy);
-      m.check = ek >= 0 && isAttacked(after, ek, side);
-      out.push(m);
-    });
+    var ks = kingSq(pos, side), ek = kingSq(pos, enemy);
+    var ms = pseudoMoves(pos, i), out = [];
+    for (var j = 0; j < ms.length; j++) {
+      var m = ms[j];
+      if (tryMove(pos, m, side, enemy, ks, ek, true)) out.push(m);
+    }
     return out;
   }
   function legalMoves(pos, side) {
+    var enemy = opponent(side);
+    var ks = kingSq(pos, side), ek = kingSq(pos, enemy);
     var out = [];
     for (var i = 0; i < pos.b.length; i++) {
       var p = pos.b[i];
-      if (p && p.s === side) out = out.concat(legalFrom(pos, i));
+      if (!p || p.s !== side) continue;
+      var ms = pseudoMoves(pos, i);
+      for (var j = 0; j < ms.length; j++) {
+        var m = ms[j];
+        if (tryMove(pos, m, side, enemy, ks, ek, true)) out.push(m);
+      }
     }
     return out;
   }
   function hasAnyMove(pos, side) {
+    var enemy = opponent(side);
+    var ks = kingSq(pos, side), ek = kingSq(pos, enemy);
     for (var i = 0; i < pos.b.length; i++) {
       var p = pos.b[i];
-      if (p && p.s === side && legalFrom(pos, i).length) return true;
+      if (!p || p.s !== side) continue;
+      var ms = pseudoMoves(pos, i);
+      for (var j = 0; j < ms.length; j++) {
+        if (tryMove(pos, ms[j], side, enemy, ks, ek, false)) return true;
+      }
     }
     return false;
   }
@@ -475,7 +536,9 @@
         if (c >= "1" && c <= "8") { f += +c; continue; }
         var up = c.toUpperCase();
         if (CFG.PIECES.indexOf(up) < 0 || f >= N) return null;
-        pos.b[idx(f, r)] = { t: up, s: c === up ? U_ : O_ };
+        var sd = c === up ? U_ : O_;
+        pos.b[idx(f, r)] = { t: up, s: sd };
+        if (up === "K") pos.k[sd] = idx(f, r);
         f++;
       }
       if (f !== N) return null;
