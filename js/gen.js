@@ -1,14 +1,15 @@
 /* ============================================================
-   gen.js — генерация задач (блок F/G, 0.5.5).
-   0.5.5 (развитие, приём): НАПРЯЖЕНИЕ обязательно — есть хороший и
-   есть худший тематический ход (реальный выбор), окно цели = полпешки
-   (0.5), центральные пешки только d/e, рокировка — тематическая цель
-   (когда развиты >=2 лёгких), «тактика важнее правил» (выигрышное
-   взятие/мат = цель). Тихие позиции, где всё одинаково хорошо,
-   отбраковываются. Оценка развития — evaluateDevelop. developTask
-   пробует несколько дебютных путей. Охота/щит без изменений.
-   0.5.4 (развитие, генерация): дебютный справочник (7 дебютов) с
-   реальными развилками; правдоподобная человеческая слабость огра.
+   gen.js — генерация задач (блок F/G, 0.5.6).
+   0.5.6 (развитие, банк/продолжение): банк развития — реальные
+   дебютные позиции под принципы (рокировка-цель, «развейся и
+   защити», французская с напряжением) вместо синтетических.
+   Многоходовое развитие: ответ огра — правдоподобный человеческий
+   ход (humanMove), план «развитие → рокировка».
+   0.5.5 (развитие, приём): напряжение обязательно; окно полпешки;
+   центральные пешки d/e; рокировка — цель; тактика важнее; тихие
+   позиции отбраковываются; evaluateDevelop.
+   0.5.4 (развитие, генерация): справочник 7 дебютов с развилками;
+   правдоподобная слабость огра.
    0.5.2 (охота): приём на переборе; цель = выгодное взятие; корзины
    не пересекаются; best/scores в пешках.
    0.5.0: убран мёртвый ogreMove; огр через engine.playMove.
@@ -46,8 +47,6 @@ function devMinors(pos, side) {
   }
   return n;
 }
-/* Тематический ход развития: конь/слон с дома вперёд не на край,
-   центральная пешка d/e, либо рокировка когда развиты >=2 лёгких. */
 function isDevMove(pos, m, side) {
   var p = pos.b[m.from];
   if (!p) return false;
@@ -138,17 +137,15 @@ function acceptance(pos, mode, side, depth) {
     return { good: good, traps: traps, map: map, scores: scores, best: ref };
   }
 
-  /* Развитие (0.5.5): напряжение + окно полпешки + тактика важнее. */
+  /* Развитие: напряжение + окно полпешки + тактика важнее. */
   traps = scores.filter(function (s) { return s.score <= best - DROP; })
                 .map(function (s) { return s.move; });
-  /* Мат — цель (тактика важнее догм). */
   if (best >= 500) {
     good = scores.filter(function (s) { return s.score >= best - CFG.SEARCH_MARGIN; })
                  .map(function (s) { return s.move; });
     if (!good.length || !traps.length) return null;
     return { good: good, traps: traps, map: map, scores: scores, best: best };
   }
-  /* Выигрышное взятие — цель (наказывай зевок, а не следуй догме). */
   var dCaps = scores.filter(function (s) { return s.move.capture; });
   if (dCaps.length && dCaps[0].score >= 1.0 && dCaps[0].score >= best - CFG.SEARCH_MARGIN) {
     good = dCaps.filter(function (s) { return s.score >= dCaps[0].score - CFG.SEARCH_MARGIN; })
@@ -156,7 +153,6 @@ function acceptance(pos, mode, side, depth) {
     if (!good.length || !traps.length) return null;
     return { good: good, traps: traps, map: map, scores: scores, best: best };
   }
-  /* Обычное развитие: нужен реальный выбор среди тематических ходов. */
   var thematic = scores.filter(function (s) { return thematicDev(pos, s.move, side); });
   good = thematic.filter(function (s) { return s.score >= best - CFG.SEARCH_MARGIN; })
                  .map(function (s) { return s.move; });
@@ -327,10 +323,14 @@ function mirrorFen(fen) {
 
 var CERTIFIED = {
   develop: [
-    "4k3/7b/8/8/8/8/4P3/1N2K3 w - - 0 1",
-    "4k3/7b/8/8/8/8/1P2P3/1N2K3 w - - 0 1",
+    /* Рокировка — суть (итальянская, лёгкие развиты). */
+    "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4",
+    /* Развейся и защити e4 (конь f6 нападает). */
     "r1bqkbnr/pppp1ppp/2n2n2/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
-    "rnbqkbnr/ppp1pppp/8/3p4/3P4/5N2/PPP1PPPP/RNBQKB1R w KQkq - 0 2"
+    /* Ферзевый гамбит / центр: развить и не потерять пешку. */
+    "rnbqkbnr/ppp1pppp/8/3p4/3P4/5N2/PPP1PPPP/RNBQKB1R w KQkq - 0 2",
+    /* Французская: e4 под боем d5, развить и защитить/продвинуть. */
+    "rnbqkbnr/ppp2ppp/4p3/3p4/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 0 3"
   ],
   hunt: [
     "6k1/8/6p1/3p3n/8/8/8/3QK3 w - - 0 1",
@@ -407,7 +407,9 @@ function makeTask(mode, level, seed, side) {
 /* ---------- Продолжение от реального хода ---------- */
 function nextStep(pos, mode, side, level, playedMove) {
   var after = C.applyMove(pos, playedMove);
-  var reply = U.engine.quietBest(after, 2);
+  var reply;
+  if (mode === "develop") reply = humanMove(after, util.rng(util.randSeed()), opp(side));
+  else reply = U.engine.quietBest(after, 2);
   if (!reply) {
     var ms = C.legalMoves(after, opp(side)).filter(function (m) { return !m.capture; });
     reply = ms[0] || null;
