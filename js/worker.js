@@ -1,5 +1,5 @@
 /* ============================================================
-   worker.js — фоновый счёт задач (блок G, 0.6.0).
+   worker.js — фоновый счёт задач (блок G, 0.6.1).
    Классический worker (без модулей), грузит чистые модули через
    importScripts: config, util, chess, engine, gen. DOM/localStorage
    здесь нет: журнал расстановок подменяется заглушкой из списка
@@ -8,12 +8,16 @@
    (легче для слабых устройств). Обмен — structured clone.
    Протокол: {type:"gen", id, mode, level, seed, side, used[]} →
              {type:"task", id, task, error}
+             {type:"calc", id, op, pos, …} → {type:"calc", id, result, error}
              {type:"ping", id} → {type:"pong", id}
              при готовности → {type:"ready"}
    0.6.0 (Э3): если запрос не содержит used, воркер СОХРАНЯЕТ
    прежний журнал, а не сбрасывает его — пул может слать журнал
    только при изменении (ужатие трафика) без потери «без повторов».
    С полным used поведение прежним.
+   0.6.1 (Э4): операции calc — nextStep (ответ огра в многоходовой
+   задаче) и punish (наказание после ошибки) считаются здесь, в
+   фоне, а не в главном потоке. Журнал used учитывается как в gen.
    ============================================================ */
 "use strict";
 
@@ -72,6 +76,16 @@ self.onmessage = function (e) {
       err = String((ex && ex.message) || ex);
     }
     self.postMessage({ type: "task", id: m.id, task: task, error: err });
+  } else if (m.type === "calc") {
+    if (Array.isArray(m.used)) used = m.used;
+    var result = null, cerr = null;
+    try {
+      if (m.op === "nextStep") result = self.U.gen.nextStep(m.pos, m.mode, m.side, m.level, m.move);
+      else if (m.op === "punish") result = self.U.gen.punishMove(m.pos);
+    } catch (ex) {
+      cerr = String((ex && ex.message) || ex);
+    }
+    self.postMessage({ type: "calc", id: m.id, result: result, error: cerr });
   } else if (m.type === "ping") {
     self.postMessage({ type: "pong", id: m.id });
   }
