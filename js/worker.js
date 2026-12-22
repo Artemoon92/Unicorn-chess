@@ -1,5 +1,5 @@
 /* ============================================================
-   worker.js — фоновый счёт задач (блок G, пункт 3).
+   worker.js — фоновый счёт задач (блок G, 0.6.0).
    Классический worker (без модулей), грузит чистые модули через
    importScripts: config, util, chess, engine, gen. DOM/localStorage
    здесь нет: журнал расстановок подменяется заглушкой из списка
@@ -10,6 +10,10 @@
              {type:"task", id, task, error}
              {type:"ping", id} → {type:"pong", id}
              при готовности → {type:"ready"}
+   0.6.0 (Э3): если запрос не содержит used, воркер СОХРАНЯЕТ
+   прежний журнал, а не сбрасывает его — пул может слать журнал
+   только при изменении (ужатие трафика) без потери «без повторов».
+   С полным used поведение прежним.
    ============================================================ */
 "use strict";
 
@@ -60,7 +64,7 @@ self.U.fenlog = {
 self.onmessage = function (e) {
   var m = e.data || {};
   if (m.type === "gen") {
-    used = Array.isArray(m.used) ? m.used : [];
+    if (Array.isArray(m.used)) used = m.used;
     var task = null, err = null;
     try {
       task = self.U.gen.makeTask(m.mode, m.level, m.seed, m.side);
