@@ -1,19 +1,17 @@
 /* ============================================================
-   gen.js — генерация задач (блок F/G, 0.5.2).
-   0.5.2 (охота): приём охоты переведён на перебор (глубина 3 +
-   досчёт взятий). Цель = взятие, выигрывающее материал и близкое
-   к лучшему ходу (в пределах полпешки); ловушка = взятие, теряющее
-   материал. Корзины good/traps не пересекаются; защищённая жертва,
-   взятая более дешёвой фигурой (пешка берёт ферзя), теперь ЦЕЛЬ, а
-   не ловушка. Поля best и scores в охоте — в пешках, как в других
-   режимах. Прежняя статическая «даровость» осталась только дешёвым
-   отсевом перед перебором. Требует modes.js 0.5.2 (порядок приёмки).
-   0.5.0 (чистка E, раунд 0.5): убран мёртвый ogreMove — огр
-   ходит через engine.playMove, наказание через punishMove.
-   0.4.5: глубина проверки приёма 3 (+досчёт взятий); развитие:
-   цель = ТЕМАТИЧЕСКИЕ безопасные ходы (вывод коня/слона к центру,
-   центральная пешка), прочие безопасные — «не цель» с объяснением
-   (modes.js). Щит — по спасающим.
+   gen.js — генерация задач (блок F/G, 0.5.4).
+   0.5.4 (развитие, генерация): дебютный справочник (итальянская,
+   четыре коня, испанская, французская, ферзевый гамбит, лондон,
+   сицилианская) с реальными развилками ведёт первые полуходы;
+   дальше — правдоподобные человеческие ходы (слабость = ранний
+   ферзь / фланговая пешка / повтор фигурой, а не случайные Na6/Nh6).
+   Оценка развития — evaluateDevelop (слой принципов). Охота/щит
+   без изменений. Напряжение в приёме и новый банк — 3.3/3.4.
+   0.5.2 (охота): приём охоты на переборе; цель = выгодное взятие,
+   ловушка = теряющее материал; корзины не пересекаются; best/scores
+   в пешках.
+   0.5.0: убран мёртвый ogreMove; огр через engine.playMove.
+   0.4.5: глубина приёма 3 (+досчёт взятий); щит — по спасающим.
    ============================================================ */
 (function () {
 "use strict";
@@ -21,7 +19,7 @@ window.U = window.U || {};
 var CFG = U.config, C = U.chess, util = U.util;
 var N = C.SIZE, U_ = CFG.SIDE_U, O_ = CFG.SIDE_O;
 var DROP = 1.0;
-var ACCEPT_DEPTH = 3;            // глубина приёма (с 0.4.5)
+var ACCEPT_DEPTH = 3;
 var START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 var GAMES = 4;
 
@@ -33,13 +31,12 @@ function rankOf(i) { return C.rankOf(i); }
 function isRim(i) { var f = fileOf(i); return f === 0 || f === N - 1; }
 function isCenterFile(i) { var f = fileOf(i); return f >= 2 && f <= 5; }
 function forward(m, s) { return (rankOf(m.to) - rankOf(m.from)) * dir(s) > 0; }
+function uci(m) { return C.sqName(m.from) + C.sqName(m.to); }
 function victimValue(pos, m) {
   var sq = m.ep ? C.idx(fileOf(m.to), rankOf(m.from)) : m.to;
   var p = pos.b[sq];
   return p ? (CFG.PIECE_VALUE[p.t] || 0) : 0;
 }
-/* Тематический ход развития: конь/слон с домашней горизонтали
-   вперёд не на край, либо центральная пешка на два/центр. */
 function isDevMove(pos, m, side) {
   var p = pos.b[m.from];
   if (!p) return false;
@@ -77,13 +74,8 @@ function acceptance(pos, mode, side, depth) {
   var ms0 = C.legalMoves(pos, side);
   if (!ms0.length) return null;
 
-  /* Охота: выгодное взятие, проверенное перебором (0.5.2).
-     Цель = взятие, выигрывающее материал и близкое к лучшему ходу;
-     ловушка = взятие, теряющее материал. Корзины не пересекаются. */
   if (mode === "hunt") {
     var enemy = opp(side);
-    /* Дешёвый отсев: есть хоть одно статически даровое/выгодное взятие
-       (жертва без защиты, либо жертва дороже атакующего). */
     var hasCandidate = ms0.some(function (m) {
       if (!m.capture) return false;
       var vsq = m.ep ? C.idx(fileOf(m.to), rankOf(m.from)) : m.to;
@@ -99,7 +91,6 @@ function acceptance(pos, mode, side, depth) {
     var caps = hScores.filter(function (s) { return s.move.capture; });
     if (!caps.length) return null;
     var bestCap = caps[0].score;
-    /* Нужно реальное выигрышное взятие (>= пешки), близкое к лучшему ходу. */
     if (bestCap < 1.0 || bestCap < hBest - CFG.SEARCH_MARGIN) return null;
     var hGood = caps.filter(function (s) { return s.score >= bestCap - CFG.SEARCH_MARGIN; })
                     .map(function (s) { return s.move; });
@@ -109,7 +100,6 @@ function acceptance(pos, mode, side, depth) {
     return { good: hGood, traps: hTraps, map: map, scores: hScores, best: hBest };
   }
 
-  /* Дешёвый отсев без темы до перебора. */
   if (mode === "shield") {
     if (hangingSquares(pos, map, side).length !== 1) return null;
   } else {
@@ -131,7 +121,6 @@ function acceptance(pos, mode, side, depth) {
     if (!good.length || !traps.length) return null;
     return { good: good, traps: traps, map: map, scores: scores, best: ref };
   }
-  /* Развитие: цель = тематические БЕЗОПАСНЫЕ ходы. */
   traps = scores.filter(function (s) { return s.score <= best - DROP; })
                 .map(function (s) { return s.move; });
   good = scores.filter(function (s) {
@@ -139,6 +128,80 @@ function acceptance(pos, mode, side, depth) {
   }).map(function (s) { return s.move; });
   if (!good.length || !traps.length) return null;
   return { good: good, traps: traps, map: map, scores: scores, best: best };
+}
+
+/* ---------- Дебютный справочник (реальные развилки) ---------- */
+var BOOK = [
+  /* Итальянская */
+  ["e2e4","e7e5","g1f3","b8c6","f1c4","f8c5","c2c3","g8f6","d2d3","d7d6"],
+  ["e2e4","e7e5","g1f3","b8c6","f1c4","g8f6","d2d3","f8c5"],
+  /* Испанская */
+  ["e2e4","e7e5","g1f3","b8c6","f1b5","a7a6","b5a4","g8f6","e1g1","f8e7"],
+  ["e2e4","e7e5","g1f3","b8c6","f1b5","g8f6","e1g1","f8c5"],
+  /* Четыре коня */
+  ["e2e4","e7e5","g1f3","b8c6","b1c3","g8f6","f1b5","f8b4"],
+  /* Французская */
+  ["e2e4","e7e6","d2d4","d7d5","b1c3","g8f6","e4e5","f6d7"],
+  ["e2e4","e7e6","d2d4","d7d5","b1d2","g8f6","e4e5","f6d7"],
+  ["e2e4","e7e6","d2d4","d7d5","e4e5","c7c5"],
+  /* Ферзевый гамбит */
+  ["d2d4","d7d5","c2c4","e7e6","b1c3","g8f6","g1f3","f8e7"],
+  ["d2d4","d7d5","c2c4","d5c4","g1f3","g8f6","e2e3","e7e6"],
+  ["d2d4","d7d5","c2c4","c7c6","g1f3","g8f6","b1c3","d5c4"],
+  /* Лондон */
+  ["d2d4","d7d5","c1f4","g8f6","e2e3","e7e6","g1f3","f8d6"],
+  ["d2d4","g8f6","c1f4","d7d5","e2e3","c7c5","g1f3","b8c6"],
+  /* Сицилианская */
+  ["e2e4","c7c5","g1f3","d7d6","d2d4","c5d4","f3d4","g8f6","b1c3","a7a6"],
+  ["e2e4","c7c5","g1f3","b8c6","d2d4","c5d4","f3d4","g8f6","b1c3","e7e5"],
+  ["e2e4","c7c5","g1f3","e7e6","d2d4","c5d4","f3d4","a7a6"],
+  ["e2e4","c7c5","b1c3","b8c6","g2g3","g7g6","f1g2","f8g7"]
+];
+function bookMove(pos, played, rng) {
+  var opts = [];
+  for (var i = 0; i < BOOK.length; i++) {
+    var line = BOOK[i];
+    if (line.length <= played.length) continue;
+    var ok = true;
+    for (var j = 0; j < played.length; j++) { if (line[j] !== played[j]) { ok = false; break; } }
+    if (!ok) continue;
+    var nxt = line[played.length];
+    if (opts.indexOf(nxt) < 0) opts.push(nxt);
+  }
+  if (!opts.length) return null;
+  var pick = opts[rng.int(opts.length)];
+  var ms = C.legalMoves(pos, pos.turn);
+  for (var k = 0; k < ms.length; k++) { if (uci(ms[k]) === pick) return ms[k]; }
+  return null;
+}
+
+/* Правдоподобная человеческая слабость (не случайный ход). */
+function isPlausibleMistake(pos, m, side) {
+  var p = pos.b[m.from];
+  if (!p) return false;
+  var f = fileOf(m.from), r = rankOf(m.from);
+  if (p.t === "P") return (f === 0 || f === 7) && forward(m, side);
+  if (p.t === "Q") {
+    var dm = 0;
+    for (var i = 0; i < pos.b.length; i++) {
+      var q = pos.b[i];
+      if (q && q.s === side && (q.t === "N" || q.t === "B") && rankOf(i) !== homeRank(side)) dm++;
+    }
+    return dm < 2;
+  }
+  if (p.t === "N" || p.t === "B") return r !== homeRank(side);
+  return false;
+}
+function humanMove(pos, rng, side) {
+  var scores = U.engine.scoreMoves(pos, side, 2, U.engine.evaluateDevelop);
+  if (!scores.length) return null;
+  var best = scores[0].score;
+  if (rng.next() < 0.3) {
+    var weak = scores.filter(function (s) { return s.score > best - 1.0 && isPlausibleMistake(pos, s.move, side); });
+    if (weak.length) return weak[rng.int(weak.length)].move;
+  }
+  var top = scores.filter(function (s) { return s.score >= best - 0.3; });
+  return top[rng.int(top.length)].move;
 }
 
 /* ---------- Розыгрыш ---------- */
@@ -157,6 +220,29 @@ function playSegment(pos, startPly, plies, rng, side, snaps) {
     if (pos.turn === side && legalPos(pos)) snaps.push({ pos: pos, ply: ply, done: false });
   }
   return pos;
+}
+
+function developTask(rng, level, side) {
+  var pos = C.fromStr(START_FEN);
+  var played = [], ply = 0;
+  var maxPlies = 12, minPly = 6, bookPlies = 8;
+  while (pos && ply < maxPlies) {
+    var m = (ply < bookPlies) ? bookMove(pos, played, rng) : null;
+    if (!m) m = humanMove(pos, rng, pos.turn);
+    if (!m) {
+      var ms = C.legalMoves(pos, pos.turn);
+      if (!ms.length) break;
+      m = ms[rng.int(ms.length)];
+    }
+    pos = C.applyMove(pos, m); played.push(uci(m)); ply++;
+    if (pos.turn === side && legalPos(pos) && ply >= minPly) {
+      if (!(U.fenlog && U.fenlog.has(C.toFen(pos)))) {
+        var acc = acceptance(pos, "develop", side, ACCEPT_DEPTH);
+        if (acc) return finish(pos, "develop", level, rng.seed, side, acc, "opening");
+      }
+    }
+  }
+  return null;
 }
 
 function stepsTarget(mode, level) {
@@ -286,7 +372,7 @@ function makeTask(mode, level, seed, side) {
   var rng = util.rng(seed);
   var t = null;
   try {
-    if (mode === "develop") t = taskFromGames(rng, level, side, mode, 12, 4, 12, 48);
+    if (mode === "develop") t = developTask(rng, level, side);
     else if (mode === "shield") t = taskFromGames(rng, level, side, mode, 20, 6, 40, 160);
     else t = taskFromGames(rng, level, side, mode, 20, 8, 40, 120);
   } catch (e) { t = null; }
