@@ -1,5 +1,5 @@
 /* ============================================================
-   pool.js — пул воркеров и очередь задач (блок G, 0.6.1).
+   pool.js — пул воркеров и очередь задач (блок G, 0.6.2).
    0.6.0 (Э3, ускорение): «Авто» до 4 потоков на сильных
    устройствах (на нетбуке по-прежнему 1); очередь по умолчанию 2
    на ключ; смена размера очереди/предгенерации НЕ перезапускает
@@ -11,6 +11,10 @@
    (и на первом запросе каждого воркера); воркер 0.6.0 сохраняет
    прежний журнал, если used не прислан. Ёмкость очереди — на
    ключ, prefetch заполняет обе стороны текущего режима.
+   0.6.2 (Э4): асинхронный requestCalc(op, payload) для nextStep
+   (ответ огра) и punish (наказание) — считаются в воркере, тем же
+   сторожем и с запасным синхронным путём; диспетчер стал общим
+   для gen и calc. Поведение gen не изменилось.
    0.4.2: ёмкость очереди считается ОТДЕЛЬНО на каждый ключ;
    clearQueue для изоляции замеров.
    Настройки: workers auto|1|2|3|4 (auto=min(4,ядра−1)),
@@ -60,6 +64,13 @@ function usedList() {
 function syncMake(mode, level, seed, side) {
   return U.gen.makeTask(mode, level, seed, side);
 }
+function syncRun(req) {
+  if (req.kind === "calc") {
+    if (req.op === "nextStep") return U.gen.nextStep(req.pos, req.mode, req.side, req.level, req.move);
+    return U.gen.punishMove(req.pos);
+  }
+  return syncMake(req.mode, req.level, req.seed, req.side);
+}
 function oppSide(s) { return s === CFG.SIDE_U ? CFG.SIDE_O : CFG.SIDE_U; }
 function key(mode, level, side) { return mode + "|" + level + "|" + side; }
 function countKey(mode, level, side) {
@@ -82,23 +93,23 @@ function spawn() {
   }
   rec.w.onmessage = function (e) {
     var m = e.data || {};
-    if (m.type === "task" && rec.current && m.id === rec.current.id) {
+    if (!rec.current || m.id !== rec.current.id) return;
+    if (m.type === "task" || m.type === "calc") {
       clearTimeout(rec.timer); rec.timer = 0;
-      var cb = rec.current.cb;
-      var lm = rec.lastMode, ll = rec.lastLevel, ls = rec.lastSeed, sd = rec.lastSide;
+      var req = rec.current;
       rec.current = null; rec.busy = false;
-      if (m.task) cb(m.task);
-      else cb(syncMake(lm, ll, ls, sd));
+      if (m.type === "calc") req.cb(m.result);
+      else if (m.task) req.cb(m.task);
+      else req.cb(syncRun(req));
       drain();
     }
   };
   rec.w.onerror = function () {
     if (rec.current) {
       clearTimeout(rec.timer); rec.timer = 0;
-      var cb = rec.current.cb;
-      var lm = rec.lastMode, ll = rec.lastLevel, ls = rec.lastSeed, sd = rec.lastSide;
+      var req = rec.current;
       rec.current = null; rec.busy = false;
-      cb(syncMake(lm, ll, ls, sd));
+      req.cb(syncRun(req));
     }
     try { rec.w.terminate(); } catch (e) {}
     var i = workers.indexOf(rec);
@@ -132,8 +143,6 @@ function idleWorker() {
 function dispatch(rec, req) {
   rec.busy = true;
   rec.current = req;
-  rec.lastMode = req.mode; rec.lastLevel = req.level;
-  rec.lastSeed = req.seed; rec.lastSide = req.side;
   req.tries = (req.tries || 0) + 1;
   rec.timer = setTimeout(function () {
     if (!rec.current || rec.current.id !== req.id) return;
@@ -148,25 +157,30 @@ function dispatch(rec, req) {
     if (nr) workers.push(nr);
     workersAvailable = workers.length > 0;
     if (req.tries >= 2 || !workersAvailable) {
-      req.cb(syncMake(req.mode, req.level, req.seed, req.side));
+      req.cb(syncRun(req));
     } else {
       waitQueue.unshift(req);
     }
     drain();
   }, TIMEOUT_MS);
   try {
+    var msg;
+    if (req.kind === "calc") {
+      msg = { type: "calc", id: req.id, op: req.op, pos: req.pos };
+      if (req.op === "nextStep") {
+        msg.mode = req.mode; msg.side = req.side; msg.level = req.level; msg.move = req.move;
+      }
+    } else {
+      msg = { type: "gen", id: req.id, mode: req.mode, level: req.level, seed: req.seed, side: req.side };
+    }
     var ul = usedList();
     var sig = ul.join("|");
-    var msg = {
-      type: "gen", id: req.id, mode: req.mode, level: req.level,
-      seed: req.seed, side: req.side
-    };
     if (rec.usedSig !== sig) { msg.used = ul; rec.usedSig = sig; }
     rec.w.postMessage(msg);
   } catch (e) {
     clearTimeout(rec.timer); rec.timer = 0;
     rec.current = null; rec.busy = false;
-    req.cb(syncMake(req.mode, req.level, req.seed, req.side));
+    req.cb(syncRun(req));
   }
 }
 function drain() {
@@ -184,7 +198,22 @@ function request(mode, level, seed, side) {
       resolve(syncMake(mode, level, seed, side));
       return;
     }
-    var req = { id: ++seq, mode: mode, level: level, seed: seed, side: side, cb: resolve };
+    var req = { id: ++seq, kind: "gen", mode: mode, level: level, seed: seed, side: side, cb: resolve };
+    var rec = idleWorker();
+    if (rec) dispatch(rec, req);
+    else waitQueue.push(req);
+  });
+}
+function requestCalc(op, payload) {
+  return new Promise(function (resolve) {
+    var req = { id: ++seq, kind: "calc", op: op, pos: payload.pos, cb: resolve };
+    if (op === "nextStep") {
+      req.mode = payload.mode; req.side = payload.side; req.level = payload.level; req.move = payload.move;
+    }
+    if (!workersAvailable || !workers.length) {
+      resolve(syncRun(req));
+      return;
+    }
     var rec = idleWorker();
     if (rec) dispatch(rec, req);
     else waitQueue.push(req);
@@ -250,7 +279,7 @@ function init() {
 }
 
 U.pool = {
-  init: init, request: request, take: take, prefetch: prefetch,
+  init: init, request: request, requestCalc: requestCalc, take: take, prefetch: prefetch,
   clearQueue: clearQueue,
   setConfig: setConfig, getConfig: getConfig, stats: stats,
   available: available, syncMake: syncMake
