@@ -1,11 +1,11 @@
 /* ============================================================
-   gen.js — генерация задач (блок F/G, 0.5.7).
-   0.5.7 (щит/банк): щит требует, чтобы спасение было близко к
-   лучшему ходу (обречённую фигуру не «спасаем»); ловушки = только
-   ходы, реально теряющие фигуру (безопасное спасение, упустившее
-   больший выигрыш, — не ловушка). Убраны мёртвые банковые
-   расстановки: нелегальная охота и два щита (защищённая фигура /
-   шах); заменены легальными тематическими.
+   gen.js — генерация задач (блок F/G, 0.5.9).
+   0.5.9 (журнал/продолжение/наказание): журнал НЕ переиспользует
+   старые расстановки (правило «без повторов»); продолжение отвечает
+   лучшим ходом огра (не прячет выигрышное взятие), запасной ответ —
+   любой легальный; наказание на глубине приёма (3).
+   0.5.7 (щит/банк): спасение близко к лучшему; ловушки = реально
+   теряющие фигуру; убраны мёртвые банковые расстановки.
    0.5.6 (развитие): банк реальных дебютов; многоходовой план.
    0.5.5 (развитие): напряжение; окно полпешки; d/e; рокировка;
    тактика важнее; evaluateDevelop.
@@ -129,14 +129,11 @@ function acceptance(pos, mode, side, depth) {
     var res = scores.filter(function (s) { return resolvesHang(pos, s.move, map, hang); });
     if (!res.length) return null;
     var ref = res[0].score;
-    /* Спасение должно быть близко к лучшему ходу; обречённую не «спасаем». */
     if (ref < best - CFG.SEARCH_MARGIN) return null;
     var resKeys = {};
     res.forEach(function (s) { resKeys[s.move.from + "_" + s.move.to] = 1; });
     good = res.filter(function (s) { return s.score >= best - CFG.SEARCH_MARGIN; })
               .map(function (s) { return s.move; });
-    /* Ловушки = ходы, реально теряющие фигуру (не спасают), а не
-       безопасные спасения, упустившие больший выигрыш. */
     traps = scores.filter(function (s) {
       return s.score <= best - DROP && !resKeys[s.move.from + "_" + s.move.to];
     }).map(function (s) { return s.move; });
@@ -364,31 +361,31 @@ function bankTask(mode, level, seed, side) {
   return null;
 }
 
-function journalTask(mode, level, seed, side) {
-  if (!U.fenlog) return null;
-  var old = U.fenlog.oldest();
-  if (!old) return null;
-  var pos = C.fromStr(old + " 0 1");
-  if (!pos || !legalPos(pos) || pos.turn !== side) return null;
-  var acc = acceptance(pos, mode, side, ACCEPT_DEPTH);
-  if (acc) return finish(pos, mode, level, seed, side, acc, "middlegame");
-  return null;
-}
-
+/* Аварийный путь: сначала неиспользованная банковая, потом любая. */
 function emergency(mode, level, seed, side) {
-  var fen = side === O_ ? mirrorFen(CERTIFIED[mode][0]) : CERTIFIED[mode][0];
-  var pos = C.fromStr(fen);
-  var map = C.attackMap(pos);
-  var acc = acceptance(pos, mode, side, ACCEPT_DEPTH);
-  if (!acc) {
-    var sc = U.engine.scoreMoves(pos, side, ACCEPT_DEPTH);
-    if (sc.length) {
-      acc = { good: [sc[0].move], traps: [], map: map, scores: sc, best: sc[0].score };
-    } else {
-      var ms = C.legalMoves(pos, side);
-      acc = { good: ms.slice(0, 1), traps: [], map: map, scores: [], best: 0 };
-    }
+  var bank = CERTIFIED[mode];
+  var b, fen, pos, acc;
+  for (b = 0; b < bank.length; b++) {
+    fen = side === O_ ? mirrorFen(bank[b]) : bank[b];
+    pos = C.fromStr(fen);
+    if (!pos || !legalPos(pos)) continue;
+    if (U.fenlog && U.fenlog.has(C.toFen(pos))) continue;
+    acc = acceptance(pos, mode, side, ACCEPT_DEPTH);
+    if (acc) return finish(pos, mode, level, seed, side, acc, mode === "develop" ? "opening" : "middlegame");
   }
+  for (b = 0; b < bank.length; b++) {
+    fen = side === O_ ? mirrorFen(bank[b]) : bank[b];
+    pos = C.fromStr(fen);
+    if (!pos || !legalPos(pos)) continue;
+    acc = acceptance(pos, mode, side, ACCEPT_DEPTH);
+    if (acc) return finish(pos, mode, level, seed, side, acc, mode === "develop" ? "opening" : "middlegame");
+  }
+  fen = side === O_ ? mirrorFen(bank[0]) : bank[0];
+  pos = C.fromStr(fen);
+  var map = C.attackMap(pos);
+  var sc = U.engine.scoreMoves(pos, side, ACCEPT_DEPTH);
+  if (sc.length) acc = { good: [sc[0].move], traps: [], map: map, scores: sc, best: sc[0].score };
+  else { var ms = C.legalMoves(pos, side); acc = { good: ms.slice(0, 1), traps: [], map: map, scores: [], best: 0 }; }
   return finish(pos, mode, level, seed, side, acc, "middlegame");
 }
 
@@ -402,7 +399,6 @@ function makeTask(mode, level, seed, side) {
     else t = taskFromGames(rng, level, side, mode, 20, 8, 40, 120);
   } catch (e) { t = null; }
   if (!t) t = bankTask(mode, level, seed, side);
-  if (!t) t = journalTask(mode, level, seed, side);
   if (!t) t = emergency(mode, level, seed, side);
   return t;
 }
@@ -412,9 +408,9 @@ function nextStep(pos, mode, side, level, playedMove) {
   var after = C.applyMove(pos, playedMove);
   var reply;
   if (mode === "develop") reply = humanMove(after, util.rng(util.randSeed()), opp(side));
-  else reply = U.engine.quietBest(after, 2);
+  else { var bb = U.engine.bestSearch(after, 2); reply = bb ? bb.move : null; }
   if (!reply) {
-    var ms = C.legalMoves(after, opp(side)).filter(function (m) { return !m.capture; });
+    var ms = C.legalMoves(after, opp(side));
     reply = ms[0] || null;
   }
   if (!reply) return null;
@@ -428,7 +424,7 @@ function nextStep(pos, mode, side, level, playedMove) {
 
 /* ---------- Наказание ---------- */
 function punishMove(pos, childEval) {
-  var b = U.engine.bestSearch(pos, ACCEPT_DEPTH - 1);
+  var b = U.engine.bestSearch(pos, ACCEPT_DEPTH);
   if (b) return b.move;
   var caps = C.legalMoves(pos, pos.turn).filter(function (m) { return m.capture; });
   return caps.length ? caps[0] : null;
