@@ -1,5 +1,5 @@
 /* ============================================================
-   pool.js — пул воркеров и очередь задач (блок G, 0.6.0).
+   pool.js — пул воркеров и очередь задач (блок G, 0.6.1).
    0.6.0 (Э3, ускорение): «Авто» до 4 потоков на сильных
    устройствах (на нетбуке по-прежнему 1); очередь по умолчанию 2
    на ключ; смена размера очереди/предгенерации НЕ перезапускает
@@ -7,9 +7,10 @@
    ждёт медленный воркер (30 с) и при зависании перепоручает запрос
    новому воркеру, а не пересчитывает синхронно в главном потоке —
    синхронный путь остался лишь последним запасным вариантом.
-   Список used пока шлётся с каждым запросом (ужатие трафика
-   журнала — вместе с worker.js). Ёмкость очереди — на ключ,
-   prefetch заполняет обе стороны текущего режима.
+   0.6.1 (Э3): журнал used шлётся воркеру только при изменении
+   (и на первом запросе каждого воркера); воркер 0.6.0 сохраняет
+   прежний журнал, если used не прислан. Ёмкость очереди — на
+   ключ, prefetch заполняет обе стороны текущего режима.
    0.4.2: ёмкость очереди считается ОТДЕЛЬНО на каждый ключ;
    clearQueue для изоляции замеров.
    Настройки: workers auto|1|2|3|4 (auto=min(4,ядра−1)),
@@ -72,7 +73,7 @@ function countKey(mode, level, side) {
 
 /* ---------- Воркеры ---------- */
 function spawn() {
-  var rec = { w: null, busy: false, current: null, timer: 0 };
+  var rec = { w: null, busy: false, current: null, timer: 0, usedSig: null };
   try {
     rec.w = new Worker("js/worker.js");
   } catch (e) {
@@ -154,10 +155,14 @@ function dispatch(rec, req) {
     drain();
   }, TIMEOUT_MS);
   try {
-    rec.w.postMessage({
+    var ul = usedList();
+    var sig = ul.join("|");
+    var msg = {
       type: "gen", id: req.id, mode: req.mode, level: req.level,
-      seed: req.seed, side: req.side, used: usedList()
-    });
+      seed: req.seed, side: req.side
+    };
+    if (rec.usedSig !== sig) { msg.used = ul; rec.usedSig = sig; }
+    rec.w.postMessage(msg);
   } catch (e) {
     clearTimeout(rec.timer); rec.timer = 0;
     rec.current = null; rec.busy = false;
