@@ -1,5 +1,9 @@
 /* ============================================================
-   screens.js — оболочка и экраны (блок F + блок G, 0.5.0).
+   screens.js — оболочка и экраны (блок F + блок G, 0.6.0).
+   0.6.0 (Э5 + блок C): в списке потоков появился пункт «4»
+   (пул 0.6 держит до 4 потоков на сильных устройствах); списки
+   «Потоков» и «Очередь готовых задач» получили id/name и связь с
+   подписью через aria-labelledby (блок C закрыт вместе с bench.js).
    0.5.0 (чистка E, раунд 0.5): убрана пустышка gameMood (звала
    несуществующую U.game.mood) и мёртвое подмигивание (таймер
    winkTimer/startWink/stopWink). Настроения героя меняются внутри
@@ -469,13 +473,18 @@ function perfBlock() {
   }
   function row(labelText, control) {
     var r = E("div", { class: "scr-perf-row" });
-    r.appendChild(E("span", { class: "scr-perf-label", text: labelText }));
+    var lbl = E("span", { class: "scr-perf-label", text: labelText });
+    if (control.id) {
+      lbl.id = control.id + "-label";
+      control.setAttribute("aria-labelledby", lbl.id);
+    }
+    r.appendChild(lbl);
     r.appendChild(control);
     box.appendChild(r);
     return r;
   }
-  var selW = E("select", { class: "scr-perf-select" });
-  [["auto", "Авто"], ["1", "1"], ["2", "2"], ["3", "3"]].forEach(function (o) {
+  var selW = E("select", { class: "scr-perf-select", id: "perf-workers", name: "perf-workers" });
+  [["auto", "Авто"], ["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]].forEach(function (o) {
     selW.appendChild(E("option", { value: o[0], text: o[1] }));
   });
   selW.value = String(conf.workers);
@@ -484,7 +493,7 @@ function perfBlock() {
     refreshStats();
   });
   row("Потоков", selW);
-  var selQ = E("select", { class: "scr-perf-select" });
+  var selQ = E("select", { class: "scr-perf-select", id: "perf-queue", name: "perf-queue" });
   [["0", "0"], ["1", "1"], ["2", "2"]].forEach(function (o) {
     selQ.appendChild(E("option", { value: o[0], text: o[1] }));
   });
