@@ -1,5 +1,9 @@
 /* ============================================================
-   bench.js — замер скорости генерации и загрузки (блок G).
+   bench.js — замер скорости генерации и загрузки (блок G, 0.6.0).
+   0.6.0 (Э5): добавлен замер фоновых операций Э4 — ответ огра
+   (nextStep) и наказание (punishMove): синхронно против воркера
+   (pool.requestCalc). Список «Задач на тропу» получил id/name и
+   связь с подписью (блок C). Остальной замер прежним.
    Панель в «Родителям»: сравнивает три пути по каждой тропе:
      • синхронно (главный поток, интерфейс замирает на время счёта);
      • воркер (фоновый поток, раунд-трип сообщения);
@@ -30,7 +34,7 @@ function run(opts) {
   var per = opts.perMode || 5;
   var modes = opts.modes || MODES;
   var prog = opts.onProgress || function () {};
-  var res = { per: per, coldMs: 0, sync: {}, worker: {}, queue: {}, speedup: {} };
+  var res = { per: per, coldMs: 0, sync: {}, worker: {}, queue: {}, speedup: {}, calc: {} };
   var coldDone = false;
 
   function syncMode(mode) {
@@ -87,6 +91,25 @@ function run(opts) {
       })();
     });
   }
+  function calcMode(mode) {
+    var t = U.gen.makeTask(mode, LEVEL, util.randSeed(), CFG.SIDE_U);
+    if (!t || !t.good || !t.good.length) { res.calc[mode] = null; return Promise.resolve(); }
+    var pos = t.pos, mv = t.good[0], sd = CFG.SIDE_U;
+    prog("Фон (ответ огра/наказание): " + mode + "…");
+    return tick().then(function () {
+      var a = now(); U.gen.nextStep(pos, mode, sd, LEVEL, mv); var nextSync = now() - a;
+      var b = now(); U.gen.punishMove(pos); var punishSync = now() - b;
+      var c = now();
+      return U.pool.requestCalc("nextStep", { pos: pos, mode: mode, side: sd, level: LEVEL, move: mv }).then(function () {
+        var nextWorker = now() - c;
+        var d = now();
+        return U.pool.requestCalc("punish", { pos: pos }).then(function () {
+          var punishWorker = now() - d;
+          res.calc[mode] = { nextSync: nextSync, nextWorker: nextWorker, punishSync: punishSync, punishWorker: punishWorker };
+        });
+      });
+    });
+  }
 
   var chain = Promise.resolve();
   modes.forEach(function (m) {
@@ -96,7 +119,8 @@ function run(opts) {
                  .then(function () {
                    var s = res.sync[m].avg, w = res.worker[m].avg;
                    res.speedup[m] = w > 0 ? s / w : 0;
-                 });
+                 })
+                 .then(function () { return calcMode(m); });
   });
   return chain.then(function () { prog("Готово."); return res; });
 }
@@ -107,8 +131,8 @@ function mountPanel(container) {
   box.appendChild(E("h3", { text: "Замер скорости" }));
   box.appendChild(E("p", { class: "scr-note", text: "Сравнивает счёт задачи в главном потоке (синхронно, с заморозкой), в воркере и взятие готовой из очереди. Синхронный замер кратко замораживает интерфейс — это и есть измеряемая величина." }));
   var row = E("div", { class: "scr-bench-row" });
-  row.appendChild(E("span", { class: "scr-perf-label", text: "Задач на тропу" }));
-  var sel = E("select", { class: "scr-perf-select" });
+  row.appendChild(E("span", { class: "scr-perf-label", id: "bench-per-label", text: "Задач на тропу" }));
+  var sel = E("select", { class: "scr-perf-select", id: "bench-per", name: "bench-per", "aria-labelledby": "bench-per-label" });
   [3, 5, 10].forEach(function (n) { sel.appendChild(E("option", { value: String(n), text: String(n) })); });
   sel.value = "5";
   row.appendChild(sel);
@@ -140,6 +164,27 @@ function mountPanel(container) {
     });
     var cold = E("div", { class: "scr-bench-cold", text: "Холодный старт воркера (первая задача): " + Math.round(res.coldMs) + " мс. Из очереди — почти 0 мс, потому что задача уже посчитана заранее." });
     table.appendChild(cold);
+    var sep = E("div", { class: "scr-bench-cold", text: "Фон: ответ огра и наказание (Э4) — считаются в воркере, доска не замирает." });
+    table.appendChild(sep);
+    var ch = E("div", { class: "scr-bench-tr scr-bench-th" });
+    ["Тропа", "Ответ: синхронно", "Ответ: фон", "Наказание: синхронно", "Наказание: фон"].forEach(function (h) {
+      ch.appendChild(E("span", { text: h }));
+    });
+    table.appendChild(ch);
+    MODES.forEach(function (m) {
+      var c = res.calc[m];
+      var tr = E("div", { class: "scr-bench-tr" });
+      tr.appendChild(E("span", { text: U.modes.get(m).kid }));
+      if (c) {
+        tr.appendChild(E("span", { text: Math.round(c.nextSync) + " мс" }));
+        tr.appendChild(E("span", { text: Math.round(c.nextWorker) + " мс" }));
+        tr.appendChild(E("span", { text: Math.round(c.punishSync) + " мс" }));
+        tr.appendChild(E("span", { text: Math.round(c.punishWorker) + " мс" }));
+      } else {
+        for (var k = 0; k < 4; k++) tr.appendChild(E("span", { text: "—" }));
+      }
+      table.appendChild(tr);
+    });
   }
 
   on(btn, "click", function () {
