@@ -1,32 +1,31 @@
 /* ============================================================
-   engine.js — собственный перебор задач (блок F, 0.5.2).
+   engine.js — собственный перебор задач (блок F, 0.5.3).
    Подключается после chess.js, до gen.js. Легальность — всегда за
    chess.js; engine только оценивает.
 
-   0.5.2 (досчёт взятий): мат/пат ловятся и на горизонте досчёта
-   (раньше там считался только материал — пат выглядел выигрышем,
-   мат — просто взятием). Под шахом «стоять на месте» нельзя:
-   ищем все уходы от шаха, а не только взятия. Отсечение по дельте
-   учитывает прибавку от превращения; тихие превращения тоже
-   досчитываются. Мат оценивается по расстоянию (MATE - ply).
+   0.5.3 (развитие): добавлен ОТДЕЛЬНЫЙ слой дебютных принципов
+   (evaluateDevelop) и возможность считать перебор с произвольной
+   оценкой (scoreMoves/bestSearch/quietBest принимают eval). Охота и
+   щит по-прежнему считают на staticEval — слой принципов их не
+   трогает. Принципы: центр (пешки d4/e4/d5/e5), развитие лёгких,
+   штраф за ранний ферзь и крайние фигуры/фланговые пешки, поощрение
+   рокировки. Тактика остаётся главнее: материал/перебор весомее
+   позиционных поправок.
+   0.5.2 (досчёт взятий): мат/пат ловятся и на горизонте досчёта;
+   под шахом ищем все уходы, а не «стоим на месте»; отсечение по
+   дельте учитывает превращение; мат по расстоянию (MATE - ply).
 
    Перебор: negamax + альфа-бета + досчёт взятий (quiescence).
    Оценка в пешках: материал + мелкие поправки за центр/развитие.
-   Мат/пат ловятся по отсутствию легальных ходов. Досчёт взятий
-   убирает «эффект горизонта»: даровая фигура, которую отберут
-   в размене, больше не считается даровой.
 
    API:
-     evaluate(pos, side)          — статическая оценка, в пешках.
-     scoreMoves(pos, side, depth) — все ходы стороны с оценкой
-                                    после перебора, по убыванию.
-     bestSearch(pos, depth)       — лучший ход {move, score}.
-     quietBest(pos, depth)        — лучший тихий ход (ответ огра
-                                    во 2-м шаге охоты).
-     playMove(pos, rng)           — ход розыгрыша с вариативностью
-                                    (иногда случайный, иногда слабо).
-   depth по умолчанию = CFG.SEARCH_DEPTH; генератор может звать
-   с меньшей глубиной для скорости проверки.
+     evaluate(pos, side)            — статическая оценка, в пешках.
+     evaluateDevelop(pos, side)     — staticEval + дебютные принципы.
+     scoreMoves(pos, side, depth, eval?) — ходы с оценкой, по убыванию.
+     bestSearch(pos, depth, eval?)  — лучший ход {move, score}.
+     quietBest(pos, depth, eval?)   — лучший тихий ход.
+     playMove(pos, rng)             — ход розыгрыша с вариативностью.
+   depth по умолчанию = CFG.SEARCH_DEPTH; eval по умолчанию = staticEval.
    ============================================================ */
 (function () {
 "use strict";
@@ -52,7 +51,7 @@ function orderMoves(pos, ms) {
   return ms;
 }
 
-/* Статическая оценка в пешках, со стороны side. */
+/* Статическая оценка в пешках, со стороны side (охота/щит). */
 function staticEval(pos, side) {
   var s = 0;
   for (var i = 0; i < pos.b.length; i++) {
@@ -73,25 +72,59 @@ function staticEval(pos, side) {
   return s;
 }
 
+/* ---------- Слой дебютных принципов (только развитие) ---------- */
+var CENTER4 = [C.idx(3, 4), C.idx(4, 4), C.idx(3, 3), C.idx(4, 3)];
+function homeRankOf(s) { return s === U_ ? 7 : 0; }
+function openingScore(pos, s) {
+  var hr = homeRankOf(s);
+  var sc = 0, devMinors = 0, queenOut = false, castled = false;
+  var qhome = s === U_ ? C.idx(3, 7) : C.idx(3, 0);
+  var kg = s === U_ ? C.idx(6, 7) : C.idx(6, 0);
+  var kc = s === U_ ? C.idx(2, 7) : C.idx(2, 0);
+  var pHome = s === U_ ? 6 : 1;
+  for (var i = 0; i < pos.b.length; i++) {
+    var p = pos.b[i];
+    if (!p || p.s !== s) continue;
+    var f = C.fileOf(i), r = C.rankOf(i);
+    if (p.t === "P") {
+      if (CENTER4.indexOf(i) >= 0) sc += 0.3;
+      else if ((f === 0 || f === 7) && r !== pHome) sc -= 0.1;
+    } else if (p.t === "N" || p.t === "B") {
+      if (r !== hr) { devMinors++; sc += 0.1; }
+      if (f === 0 || f === 7) sc -= 0.2;
+    } else if (p.t === "Q") {
+      if (i !== qhome) queenOut = true;
+    } else if (p.t === "K") {
+      if (i === kg || i === kc) castled = true;
+    }
+  }
+  if (queenOut && devMinors < 2) sc -= 0.4;
+  if (castled) sc += 0.5;
+  return sc;
+}
+function openingTerms(pos, side) {
+  return openingScore(pos, side) - openingScore(pos, C.opponent(side));
+}
+function developEval(pos, side) {
+  return staticEval(pos, side) + openingTerms(pos, side);
+}
+
 /* Прибавка от превращения для отсечения по дельте. */
 function promoGain(m) { return m.promo ? (val(m.promo) - val("P")) : 0; }
 
-/* Досчёт до «тихой» позиции (0.5.2):
-   — мат/пат ловятся и здесь, а не только в переборе;
-   — под шахом «стоять на месте» нельзя: ищем все уходы;
-   — без шаха — stand-pat + взятия/превращения с отсечением по дельте. */
-function quiesce(pos, alpha, beta, qd, ply) {
+/* Досчёт до «тихой» позиции: мат/пат и здесь; под шахом все уходы. */
+function quiesce(pos, alpha, beta, qd, ply, ev) {
+  ev = ev || staticEval;
   var side = pos.turn;
   var ms = C.legalMoves(pos, side);
   if (!ms.length) return C.inCheck(pos, side) ? -(MATE - ply) : 0;
   var check = C.inCheck(pos, side);
-  var stand = staticEval(pos, side);
+  var stand = ev(pos, side);
   if (!check) {
     if (stand >= beta) return stand;
     if (stand > alpha) alpha = stand;
     if (qd <= 0) return stand;
   } else if (qd <= 0) {
-    /* Предел продления шахов: статическая оценка как приближение. */
     return stand;
   }
   var ms2 = check ? ms : ms.filter(function (m) { return m.capture || m.promo; });
@@ -99,9 +132,8 @@ function quiesce(pos, alpha, beta, qd, ply) {
   var best = check ? -INF : stand;
   for (var i = 0; i < ms2.length; i++) {
     var m = ms2[i];
-    /* Отсечение по дельте (без шаха): заведомо не дотянет до alpha. */
     if (!check && stand + victimVal(pos, m) + promoGain(m) + 1 < alpha) continue;
-    var sc = -quiesce(C.applyMove(pos, m), -beta, -alpha, qd - 1, ply + 1);
+    var sc = -quiesce(C.applyMove(pos, m), -beta, -alpha, qd - 1, ply + 1, ev);
     if (sc > best) best = sc;
     if (best > alpha) alpha = best;
     if (alpha >= beta) break;
@@ -109,15 +141,16 @@ function quiesce(pos, alpha, beta, qd, ply) {
   return best;
 }
 
-function negamax(pos, depth, alpha, beta, ply) {
+function negamax(pos, depth, alpha, beta, ply, ev) {
+  ev = ev || staticEval;
   var side = pos.turn;
   var ms = C.legalMoves(pos, side);
   if (!ms.length) return C.inCheck(pos, side) ? -(MATE - ply) : 0;
-  if (depth <= 0) return quiesce(pos, alpha, beta, 8, ply);
+  if (depth <= 0) return quiesce(pos, alpha, beta, 8, ply, ev);
   orderMoves(pos, ms);
   var best = -INF;
   for (var i = 0; i < ms.length; i++) {
-    var sc = -negamax(C.applyMove(pos, ms[i]), depth - 1, -beta, -alpha, ply + 1);
+    var sc = -negamax(C.applyMove(pos, ms[i]), depth - 1, -beta, -alpha, ply + 1, ev);
     if (sc > best) best = sc;
     if (best > alpha) alpha = best;
     if (alpha >= beta) break;
@@ -125,27 +158,28 @@ function negamax(pos, depth, alpha, beta, ply) {
   return best;
 }
 
-/* Все ходы стороны (side === pos.turn) с оценкой после перебора. */
-function scoreMoves(pos, side, depth) {
+/* Все ходы стороны с оценкой после перебора (eval по умолчанию staticEval). */
+function scoreMoves(pos, side, depth, ev) {
   depth = depth == null ? CFG.SEARCH_DEPTH : depth;
+  ev = ev || staticEval;
   var ms = C.legalMoves(pos, side);
   var out = [];
   for (var i = 0; i < ms.length; i++) {
     var m = ms[i];
-    var sc = -negamax(C.applyMove(pos, m), depth - 1, -INF, INF, 1);
+    var sc = -negamax(C.applyMove(pos, m), depth - 1, -INF, INF, 1, ev);
     out.push({ move: m, score: sc });
   }
   out.sort(function (a, b) { return b.score - a.score; });
   return out;
 }
 
-function bestSearch(pos, depth) {
-  var s = scoreMoves(pos, pos.turn, depth);
+function bestSearch(pos, depth, ev) {
+  var s = scoreMoves(pos, pos.turn, depth, ev);
   return s.length ? s[0] : null;
 }
 
-function quietBest(pos, depth) {
-  var s = scoreMoves(pos, pos.turn, depth);
+function quietBest(pos, depth, ev) {
+  var s = scoreMoves(pos, pos.turn, depth, ev);
   for (var i = 0; i < s.length; i++) if (!s[i].move.capture) return s[i];
   return null;
 }
@@ -168,7 +202,8 @@ function playMove(pos, rng) {
 }
 
 U.engine = {
-  evaluate: staticEval, scoreMoves: scoreMoves,
-  bestSearch: bestSearch, quietBest: quietBest, playMove: playMove
+  evaluate: staticEval, evaluateDevelop: developEval,
+  scoreMoves: scoreMoves, bestSearch: bestSearch,
+  quietBest: quietBest, playMove: playMove
 };
 })();
