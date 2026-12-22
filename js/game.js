@@ -1,5 +1,11 @@
 /* ============================================================
-   game.js — игровой цикл (блок F + блок G, 0.5.11).
+   game.js — игровой цикл (блок F + блок G, 0.6.0).
+   0.6.0 (Э4): ответ огра в многоходовой задаче (nextStep) и
+   наказание после ошибки (punishMove) считаются в воркере через
+   pool.requestCalc — доска не замирает, на время счёта «Огр
+   думает…». Результат отсекается по токену старта (startSeq),
+   запасной синхронный путь при недоступном пуле. Логика приёма,
+   награды и ритуала не изменились.
    0.5.11: вводные и служебные фразы упрощены (простые слова,
    естественные предложения), в одном стиле с modes.js. Логика
    игры без изменений.
@@ -254,6 +260,29 @@ function doMove(m) {
 
 function starColor() { return CFG.STAR_COLOR[task.baseMode || task.mode] || "red"; }
 
+/* ---------- Фоновый счёт ответа огра / наказания (Э4) ----------
+   Через пул — асинхронно, чтобы доска не замирала. Запасной
+   синхронный путь, если пул недоступен. */
+function calcNextStep(pos, mode, side, level, move) {
+  if (U.pool && U.pool.requestCalc) {
+    return U.pool.requestCalc("nextStep", { pos: pos, mode: mode, side: side, level: level, move: move });
+  }
+  return Promise.resolve(U.gen.nextStep(pos, mode, side, level, move));
+}
+function calcPunish(pos) {
+  if (U.pool && U.pool.requestCalc) return U.pool.requestCalc("punish", { pos: pos });
+  return Promise.resolve(U.gen.punishMove(pos));
+}
+function finishSolved(e) {
+  if (hooks.solved) hooks.solved(task, e);
+  mood("joy", true);
+  U.audio.play("step");
+  renderTrail(); renderCtx();
+  say("Верно! Шаг к сундуку.");
+  if (U.save.state.trail >= CFG.TRAIL_LENGTH) return later(showChest, 700);
+  later(function () { start(task.mode, U.save.state.modes[task.mode].level, null); }, 900);
+}
+
 function solved(e, m) {
   var mid = task.stepIndex < task.stepsTarget - 1;
   ogreReact("angry", 700, "ogreGrowl");
@@ -276,22 +305,22 @@ function solved(e, m) {
   });
   if (U.achievements) U.achievements.track();
   if (mid) {
-    var st = U.gen.nextStep(task.pos, task.baseMode, task.side, task.level, m);
-    if (st) {
-      mood("joy", true);
-      U.audio.play("sparkle");
-      say("Первая добыча! Огр отвечает…");
-      later(function () { advanceStep(st); }, 900);
-      return;
-    }
+    var mySeq = startSeq;
+    say("Первая добыча! Огр думает…");
+    calcNextStep(task.pos, task.baseMode, task.side, task.level, m).then(function (st) {
+      if (mySeq !== startSeq) return;
+      if (st) {
+        mood("joy", true);
+        U.audio.play("sparkle");
+        say("Первая добыча! Огр отвечает…");
+        later(function () { advanceStep(st); }, 900);
+      } else {
+        finishSolved(e);
+      }
+    });
+    return;
   }
-  if (hooks.solved) hooks.solved(task, e);
-  mood("joy", true);
-  U.audio.play("step");
-  renderTrail(); renderCtx();
-  say("Верно! Шаг к сундуку.");
-  if (U.save.state.trail >= CFG.TRAIL_LENGTH) return later(showChest, 700);
-  later(function () { start(task.mode, U.save.state.modes[task.mode].level, null); }, 900);
+  finishSolved(e);
 }
 
 function advanceStep(st) {
@@ -357,41 +386,45 @@ function blunder(e, m) {
   if (hooks.blunder) hooks.blunder(task, e);
   renderTrail();
   mood("sad", true);
-  var pm = U.gen.punishMove(e.pos, e);
-  if (pm) {
-    board.lines(pm.to, [pm.from], []);
-    say("Огр съел фигуру с " + C.sqName(pm.from) + ". Посмотри, почему так вышло.");
-    later(function () {
-      var punishPos = C.applyMove(e.pos, pm);
-      var ogrePiece = e.pos.b[pm.from];
-      board.animate(pm, ogrePiece, pm.capture, {
-        impact: function () {
-          U.audio.play("chomp");
-          U.fx.crumbs.apply(null, cellCenter(pm.to));
-        },
-        done: function () {
-          board.render(punishPos);
-          board.last({ from: pm.from, to: pm.to });
-          later(function () {
-            resetRitual();
-            mood("idle");
-            if (justUnlocked) say("Подсказка открыта! Нажми — увидишь, кто бьёт и кто защищает.");
-            else say("Ничего страшного! Попробуй другой ход.");
-            if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
-          }, 900);
-        }
-      });
-    }, 520);
-  } else {
-    say("Огр чуть не съел фигуру! Проверь, кто её бьёт.");
-    later(function () {
-      resetRitual();
-      mood("idle");
-      if (justUnlocked) say("Подсказка открыта! Нажми — увидишь, кто бьёт и кто защищает.");
-      else say("Ничего страшного! Попробуй другой ход.");
-      if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
-    }, 1500);
-  }
+  var mySeq = startSeq;
+  say("Огр думает…");
+  calcPunish(e.pos).then(function (pm) {
+    if (mySeq !== startSeq) return;
+    if (pm) {
+      board.lines(pm.to, [pm.from], []);
+      say("Огр съел фигуру с " + C.sqName(pm.from) + ". Посмотри, почему так вышло.");
+      later(function () {
+        var punishPos = C.applyMove(e.pos, pm);
+        var ogrePiece = e.pos.b[pm.from];
+        board.animate(pm, ogrePiece, pm.capture, {
+          impact: function () {
+            U.audio.play("chomp");
+            U.fx.crumbs.apply(null, cellCenter(pm.to));
+          },
+          done: function () {
+            board.render(punishPos);
+            board.last({ from: pm.from, to: pm.to });
+            later(function () {
+              resetRitual();
+              mood("idle");
+              if (justUnlocked) say("Подсказка открыта! Нажми — увидишь, кто бьёт и кто защищает.");
+              else say("Ничего страшного! Попробуй другой ход.");
+              if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
+            }, 900);
+          }
+        });
+      }, 520);
+    } else {
+      say("Огр чуть не съел фигуру! Проверь, кто её бьёт.");
+      later(function () {
+        resetRitual();
+        mood("idle");
+        if (justUnlocked) say("Подсказка открыта! Нажми — увидишь, кто бьёт и кто защищает.");
+        else say("Ничего страшного! Попробуй другой ход.");
+        if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
+      }, 1500);
+    }
+  });
 }
 
 /* ---------- Сундук ---------- */
