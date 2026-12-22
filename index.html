@@ -43,8 +43,14 @@
      0.5.1: в game.js кнопка «Скопировать FEN» для разбора позиций
      (метка js/game.js 0.5.1), остальное без изменений.
 
-     Вне этого блока: интеграция артов замков (после перезагрузки
-     картинок в img/castles/) и починка логики охоты/щита. -->
+     0.5.11: починка шахматной логики (метки engine/gen/modes/game
+     подняты до 0.5.11). Охота — приём перебором, выгодное взятие =
+     цель, корзины не пересекаются. Досчёт взятий ловит мат/пат/шах
+     на горизонте. Развитие — дебютный справочник (7 дебютов),
+     напряжение в приёме, слой принципов, реальный банк, рокировка и
+     «тактика важнее». Щит — спасение близко к лучшему, безопасное
+     спасение не ловушка. Журнал без повторов; продолжение не прячет
+     взятие огра. Фразы упрощены. Порядок подключения не менялся. -->
 <script src="js/config.js?v=0.5.0"></script>
 <script src="js/fenlog.js?v=0.5.0"></script>
 <script src="js/util.js?v=0.5.0"></script>
@@ -52,13 +58,13 @@
 <script src="js/save.js?v=0.5.0"></script>
 <script src="js/audio.js?v=0.5.0"></script>
 <script src="js/chess.js?v=0.5.0"></script>
-<script src="js/engine.js?v=0.5.0"></script>
-<script src="js/gen.js?v=0.5.0"></script>
+<script src="js/engine.js?v=0.5.11"></script>
+<script src="js/gen.js?v=0.5.11"></script>
 <script src="js/pool.js?v=0.5.0"></script>
 <script src="js/board.js?v=0.5.0"></script>
 <script src="js/fx.js?v=0.5.0"></script>
-<script src="js/game.js?v=0.5.1"></script>
-<script src="js/modes.js?v=0.5.0"></script>
+<script src="js/game.js?v=0.5.11"></script>
+<script src="js/modes.js?v=0.5.11"></script>
 <script src="js/rewards.js?v=0.5.0"></script>
 <script src="js/wardrobe.js?v=0.5.0"></script>
 <script src="js/achievements.js?v=0.5.0"></script>
