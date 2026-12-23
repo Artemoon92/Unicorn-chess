@@ -1,17 +1,17 @@
 /* ============================================================
-   screens.js — оболочка и экраны (блок F + блок G, 0.6.1).
+   screens.js — оболочка и экраны (блок F + блок G, 0.6.2).
+   0.6.2 (визуал, правка карты): открытки замков крупнее и со
+   светлым паспарту (кремовая подложка + контрастная обводка) —
+   тёмный арт (лава) больше не сливается с фоном региона; текущий
+   замок — золотая пунктирная обводка паспарту (без внешнего
+   кольца, резавшего углы и лезшего на соседей); карточка поднята
+   выше холма-фона, чтобы не перекрываться. Масштаб карты — в css.
    0.6.1 (визуал, арты замков): квадратные непрозрачные открытки
-   img/castles/<region>.png поверх векторной панорамы (закруглённые
-   углы + тёмная обводка); имя/пороги/маршрут — вектором. Кольцо
-   текущего замка → пунктирная рамка вокруг открытки; у спасённого
-   медальон принцессы в углу. Картинка грузится тихо: нет файла или
-   не загрузилась — остаётся векторный замок (без пустых мест и
-   ошибок). Прокрутка и retina сохранены.
-   0.6.0 (Э5 + блок C): в списке потоков появился пункт «4»;
-   списки «Потоков» и «Очередь готовых задач» получили id/name и
-   связь с подписью через aria-labelledby (блок C закрыт).
-   0.5.0 (чистка E, раунд 0.5): убрана пустышка gameMood и мёртвое
-   подмигивание. Настроения героя меняются внутри game.js.
+   img/castles/<region>.png поверх векторной панорамы; имя/пороги/
+   маршрут — вектором; нет файла/не загрузилась — векторный замок.
+   0.6.0 (Э5 + блок C): пункт «4» в списке потоков; id/name и
+   aria-labelledby у списков «Потоков»/«Очередь» (блок C закрыт).
+   0.5.0 (чистка E): убрана пустышка gameMood и мёртвое подмигивание.
    Запасная векторная сцена (sceneSvg/catGlyph) оставлена как страховка.
    0.4.17: в «Родителям» панель «Замер скорости» (bench.js).
    ============================================================ */
@@ -233,8 +233,6 @@ function castleMapSvg(justIds) {
     var rescued = i < done, next = i === done;
     var g = S("g", { class: "map-castle" + (rescued ? " rescued" : "") + (justIds.indexOf(c.id) >= 0 ? " map-pop" : ""), opacity: rescued || next ? 1 : .55 });
     s.appendChild(g);
-    /* рамка текущего замка вокруг открытки (вместо круглого кольца) */
-    if (next) ga(g, "rect", { x: cx - 64, y: BASE - 156, width: 128, height: 128, rx: 14, fill: "none", stroke: GOLD, "stroke-width": 3, "stroke-dasharray": "6 6", opacity: .85 });
     /* векторный замок — страховка, пока открытка не загрузилась */
     var vb = S("g"); g.appendChild(vb);
     ga(vb, "rect", { x: cx - 44, y: BASE - 70, width: 15, height: 70, rx: 3, fill: st.wall, stroke: INK, "stroke-width": 2.5 });
@@ -252,24 +250,28 @@ function castleMapSvg(justIds) {
       ga(vb, "path", { d: "M" + (cx - 4) + "," + (BASE - 62) + " L" + (cx - 2) + "," + (BASE - 66) + " L" + cx + "," + (BASE - 63) + " L" + (cx + 2) + "," + (BASE - 66) + " L" + (cx + 4) + "," + (BASE - 62) + " Z", fill: GOLD, stroke: INK, "stroke-width": 1 });
     }
     ga(vb, "path", { d: "M" + (cx - 10) + "," + BASE + " L" + (cx - 10) + "," + (BASE - 16) + " A10,10 0 0 1 " + (cx + 10) + "," + (BASE - 16) + " L" + (cx + 10) + "," + BASE + " Z", fill: LAVD, stroke: INK, "stroke-width": 2.5 });
-    /* открытка с артом замка: грузится тихо, при ошибке остаётся vb */
+    /* открытка с артом: крупнее, со светлым паспарту (чтобы тёмный
+       арт не сливался с фоном), поднята выше холма-фона. Текущий
+       замок — золотая пунктирная обводка паспарту. */
     var card = S("g", { visibility: "hidden" }); g.appendChild(card);
     var cid = "cmclip" + (++mapClipSeq);
     var cp = S("clipPath", { id: cid });
-    cp.appendChild(S("rect", { x: cx - 58, y: BASE - 150, width: 116, height: 116, rx: 10 }));
+    cp.appendChild(S("rect", { x: cx - 64, y: BASE - 182, width: 128, height: 128, rx: 8 }));
     s.appendChild(cp);
-    var im = S("image", { x: cx - 58, y: BASE - 150, width: 116, height: 116, href: "img/castles/" + rg.id + ".png", preserveAspectRatio: "xMidYMid slice", "clip-path": "url(#" + cid + ")" });
+    var matAttrs = { x: cx - 70, y: BASE - 188, width: 140, height: 140, rx: 12, fill: CREAM, stroke: next ? GOLD : INK, "stroke-width": next ? 3.5 : 3 };
+    if (next) matAttrs["stroke-dasharray"] = "6 6";
+    card.appendChild(S("rect", matAttrs));
+    var im = S("image", { x: cx - 64, y: BASE - 182, width: 128, height: 128, href: "img/castles/" + rg.id + ".png", preserveAspectRatio: "xMidYMid slice", "clip-path": "url(#" + cid + ")" });
     card.appendChild(im);
-    card.appendChild(S("rect", { x: cx - 58, y: BASE - 150, width: 116, height: 116, rx: 10, fill: "none", stroke: INK, "stroke-width": 3 }));
     im.addEventListener("load", function () { vb.setAttribute("visibility", "hidden"); card.setAttribute("visibility", "visible"); });
     im.addEventListener("error", function () { card.setAttribute("visibility", "hidden"); vb.setAttribute("visibility", "visible"); });
     /* медальон спасённой принцессы в углу открытки */
     if (rescued) {
-      ga(g, "circle", { cx: cx + 44, cy: BASE - 136, r: 14, fill: "#FFE8D6", stroke: INK, "stroke-width": 2.5 });
-      ga(g, "path", { d: "M" + (cx + 38) + "," + (BASE - 140) + " L" + (cx + 41) + "," + (BASE - 146) + " L" + (cx + 44) + "," + (BASE - 141) + " L" + (cx + 47) + "," + (BASE - 146) + " L" + (cx + 50) + "," + (BASE - 140) + " Z", fill: GOLD, stroke: INK, "stroke-width": 1.5 });
-      ga(g, "circle", { cx: cx + 41, cy: BASE - 134, r: 1.6, fill: INK });
-      ga(g, "circle", { cx: cx + 47, cy: BASE - 134, r: 1.6, fill: INK });
-      ga(g, "path", { d: "M" + (cx + 41) + "," + (BASE - 130) + " Q" + (cx + 44) + "," + (BASE - 127) + " " + (cx + 47) + "," + (BASE - 130), fill: "none", stroke: INK, "stroke-width": 1.5, "stroke-linecap": "round" });
+      ga(g, "circle", { cx: cx + 52, cy: BASE - 170, r: 14, fill: "#FFE8D6", stroke: INK, "stroke-width": 2.5 });
+      ga(g, "path", { d: "M" + (cx + 46) + "," + (BASE - 174) + " L" + (cx + 49) + "," + (BASE - 180) + " L" + (cx + 52) + "," + (BASE - 175) + " L" + (cx + 55) + "," + (BASE - 180) + " L" + (cx + 58) + "," + (BASE - 174) + " Z", fill: GOLD, stroke: INK, "stroke-width": 1.5 });
+      ga(g, "circle", { cx: cx + 49, cy: BASE - 168, r: 1.6, fill: INK });
+      ga(g, "circle", { cx: cx + 55, cy: BASE - 168, r: 1.6, fill: INK });
+      ga(g, "path", { d: "M" + (cx + 49) + "," + (BASE - 164) + " Q" + (cx + 52) + "," + (BASE - 161) + " " + (cx + 55) + "," + (BASE - 164), fill: "none", stroke: INK, "stroke-width": 1.5, "stroke-linecap": "round" });
     }
     ga(g, "rect", { x: cx - 36, y: BASE + 12, width: 72, height: 24, rx: 12, fill: rescued ? "#3DC96F" : (next ? GOLD : "#FFFDF7"), stroke: INK, "stroke-width": 2 });
     if (rescued) {
