@@ -2,11 +2,14 @@
    screens.css — экранная специфика и маскот. Шестой стиль.
    Настроения героя, оформление титула/замка/родителей,
    HUD-панели, входная анимация экранов.
+   0.6.1 (визуал, масштаб карты): min-width карты/заголовка/ряда
+   принцесс поднят с 840 до 1150px — открытки замков рисуются
+   крупнее; горизонтальная прокрутка сохранена. Масштаб теперь
+   здесь (инлайн-ширина из screens.js 0.6.3 отброшена).
    0.5.0 (чистка E, раунд 0.5): убран мёртвый селектор
    .game-hearts из общего правила HUD — сердечек нет с блока F.
    0.4.9: стили панели «Замер скорости» (bench.js).
-   Остальное — как в 0.4.8 (панель «Производительность»,
-   карта замков 7 колонок min-width 840).
+   Остальное — как в 0.4.8 (панель «Производительность»).
    ============================================================ */
 
 /* ---------- Герой: настроения и жизнь ---------- */
@@ -281,7 +284,7 @@
 .scr-castlemap{
   display:block;
   width:100%;
-  min-width:840px;
+  min-width:1150px;
   height:auto;
   background:var(--panel);
   border:var(--stroke) solid var(--lav-soft);
@@ -293,7 +296,7 @@
   align-items:center;
   gap:12px;
   flex-wrap:wrap;
-  min-width:840px;
+  min-width:1150px;
 }
 .scr-castle-head h2{margin:0}
 .scr-castle-chip{
@@ -312,7 +315,7 @@
 .scr-castle-chip.star-blue{background:#4C8DFF;color:#fff;border-color:var(--ink)}
 .scr-castle-chip.star-green{background:#3DC96F;color:#fff;border-color:var(--ink)}
 .scr-pcard{background:linear-gradient(180deg,var(--panel),var(--cream))}
-.scr-princesses{align-items:start;min-width:840px}
+.scr-princesses{align-items:start;min-width:1150px}
 .map-castle{transform-box:fill-box;transform-origin:50% 100%}
 .map-pop{animation:map-pop .7s var(--ease)}
 @keyframes map-pop{
