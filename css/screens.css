@@ -2,14 +2,14 @@
    screens.css — экранная специфика и маскот. Шестой стиль.
    Настроения героя, оформление титула/замка/родителей,
    HUD-панели, входная анимация экранов.
-   0.6.1 (визуал, масштаб карты): min-width карты/заголовка/ряда
-   принцесс поднят с 840 до 1150px — открытки замков рисуются
-   крупнее; горизонтальная прокрутка сохранена. Масштаб теперь
-   здесь (инлайн-ширина из screens.js 0.6.3 отброшена).
-   0.5.0 (чистка E, раунд 0.5): убран мёртвый селектор
-   .game-hearts из общего правила HUD — сердечек нет с блока F.
+   0.6.2 (визуал, карта сеткой): карта замков — адаптивная сетка
+   карточек в несколько рядов (auto-fill minmax 220px); карточка =
+   арт + имя + статус/пороги; текущий замок в золотой пунктирной
+   рамке. Убраны принудительная ширина 1150, горизонтальная
+   прокрутка карты и стили ряда принцесс (принцессы убраны).
+   0.6.1 (визуал, масштаб): min-width 1150 (заменено сеткой в 0.6.2).
+   0.5.0 (чистка E): убран мёртвый селектор .game-hearts.
    0.4.9: стили панели «Замер скорости» (bench.js).
-   Остальное — как в 0.4.8 (панель «Производительность»).
    ============================================================ */
 
 /* ---------- Герой: настроения и жизнь ---------- */
@@ -270,33 +270,13 @@
   50%{box-shadow:0 6px 0 rgba(239,169,59,.30),0 0 0 3px rgba(255,209,102,.32)}
 }
 
-/* ---------- Замок: карта регионов и счётчики ---------- */
-.scr-castle{
-  overflow-x:auto;
-  scrollbar-width:thin;
-  scrollbar-color:var(--lav) var(--lav-soft);
-}
-.scr-castle::-webkit-scrollbar{height:6px}
-.scr-castle::-webkit-scrollbar-track{background:var(--lav-soft);border-radius:3px}
-.scr-castle::-webkit-scrollbar-thumb{background:var(--lav);border-radius:3px}
-.scr-castle::-webkit-scrollbar-thumb:hover{background:var(--lav-deep)}
+/* ---------- Замок: сетка карточек в несколько рядов ---------- */
 .scr-castle h2{color:var(--lav-deep)}
-.scr-castlemap{
-  display:block;
-  width:100%;
-  min-width:1150px;
-  height:auto;
-  background:var(--panel);
-  border:var(--stroke) solid var(--lav-soft);
-  border-radius:var(--r-scene);
-  box-shadow:var(--shadow-panel);
-}
 .scr-castle-head{
   display:flex;
   align-items:center;
   gap:12px;
   flex-wrap:wrap;
-  min-width:1150px;
 }
 .scr-castle-head h2{margin:0}
 .scr-castle-chip{
@@ -314,9 +294,61 @@
 .scr-castle-chip.star-red{background:#FF5A5F;color:#fff;border-color:var(--ink)}
 .scr-castle-chip.star-blue{background:#4C8DFF;color:#fff;border-color:var(--ink)}
 .scr-castle-chip.star-green{background:#3DC96F;color:#fff;border-color:var(--ink)}
-.scr-pcard{background:linear-gradient(180deg,var(--panel),var(--cream))}
-.scr-princesses{align-items:start;min-width:1150px}
-.map-castle{transform-box:fill-box;transform-origin:50% 100%}
+
+.scr-castlegrid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
+  gap:14px;
+}
+.scr-ccard{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  background:linear-gradient(180deg,var(--panel),var(--cream));
+  border:var(--stroke) solid var(--lav-soft);
+  border-radius:var(--r-panel);
+  padding:12px;
+  box-shadow:var(--shadow-panel);
+}
+.scr-ccard.next{
+  border-color:var(--gold);
+  border-style:dashed;
+  border-width:3px;
+}
+.scr-ccard.locked{opacity:.6}
+.scr-ccard-art{
+  border-radius:10px;
+  overflow:hidden;
+  border:var(--stroke-hair) solid var(--lav-soft);
+  background:var(--cream);
+}
+.scr-ccard-svg{display:block;width:100%;height:auto}
+.scr-ccard-name{
+  font-weight:700;
+  color:var(--lav-deep);
+  text-align:center;
+}
+.scr-ccard-status{
+  display:flex;
+  gap:6px;
+  justify-content:center;
+  flex-wrap:wrap;
+}
+.scr-ccard-chip{
+  padding:4px 10px;
+  font-weight:700;
+  font-size:var(--fs-hint);
+  color:var(--ink);
+  background:var(--panel);
+  border:var(--stroke-hair) solid var(--lav-soft);
+  border-radius:var(--r-btn);
+  white-space:nowrap;
+}
+.scr-ccard-chip.done{background:#3DC96F;color:#fff;border-color:var(--ink)}
+.scr-ccard-chip.next{background:var(--gold);border-color:var(--ink)}
+.scr-ccard-chip.star-red{background:#FF5A5F;color:#fff;border-color:var(--ink)}
+.scr-ccard-chip.star-blue{background:#4C8DFF;color:#fff;border-color:var(--ink)}
+.scr-ccard-chip.star-green{background:#3DC96F;color:#fff;border-color:var(--ink)}
 .map-pop{animation:map-pop .7s var(--ease)}
 @keyframes map-pop{
   0%{transform:scale(.7)}
@@ -432,6 +464,7 @@
   .game-hero .wrd-svg{height:90px}
   .ach-head{align-items:flex-start;flex-direction:column;gap:8px}
   .ach-filter{padding:6px 12px}
+  .scr-castlegrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 }
 
 /* ---------- Уважение к настройке «меньше движения» ---------- */
