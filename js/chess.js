@@ -1,5 +1,11 @@
 /* ============================================================
    chess.js — ядро шахмат (§3–4). Пятый <script>.
+   0.6.1 (блок B): предпосчитанные таблицы атак/ходов коня, короля
+   и пешки (KN_T/KG_T/PAWN_T/PAWN_A). Строятся один раз из тех же
+   смещений и в том же порядке, что и обход, — множества и порядок
+   клеток идентичны, оценки и задачи не меняются; на каждый вызов
+   исчезают проверки границ и циклы смещений. Слайдеры и логика
+   хода/отката (Э1) не тронуты. Таблицы только читаются.
    0.6.0 (Э1, ускорение): клетки королей запоминаются в позиции
    (поле k), легальность и флаг шаха проверяются ходом с откатом на
    одной доске без копии массива и без повторного поиска короля.
@@ -56,6 +62,25 @@
   var KG = [[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
   var RD = [[1,0],[-1,0],[0,1],[0,-1]];
   var BD = [[1,1],[1,-1],[-1,1],[-1,-1]];
+
+  /* ---------- Таблицы атак/ходов (блок B) ----------
+     Тот же порядок, что и обход смещений; только чтение. */
+  var KN_T = [], KG_T = [], PAWN_T = { u: [], o: [] }, PAWN_A = { u: [], o: [] };
+  (function () {
+    for (var sq = 0; sq < N * N; sq++) {
+      var f = fileOf(sq), r = rankOf(sq), k, nf, nr;
+      var kn = [], kg = [];
+      for (k = 0; k < KN.length; k++) { nf = f + KN[k][0]; nr = r + KN[k][1]; if (inB(nf, nr)) kn.push(idx(nf, nr)); }
+      for (k = 0; k < KG.length; k++) { nf = f + KG[k][0]; nr = r + KG[k][1]; if (inB(nf, nr)) kg.push(idx(nf, nr)); }
+      KN_T[sq] = kn; KG_T[sq] = kg;
+      [U_, O_].forEach(function (s) {
+        var d = DIR[s], pa = [], aa = [];
+        for (var t = -1; t <= 1; t += 2) { nf = f + t; nr = r + d; if (inB(nf, nr)) pa.push(idx(nf, nr)); }
+        for (t = -1; t <= 1; t += 2) { nf = f + t; nr = r - d; if (inB(nf, nr)) aa.push(idx(nf, nr)); }
+        PAWN_T[s][sq] = pa; PAWN_A[s][sq] = aa;
+      });
+    }
+  })();
 
   function idx(f, r) { return r * N + f; }
   function fileOf(i) { return i % N; }
@@ -125,25 +150,13 @@
 
   /* ---------- Атаки фигуры (пешка — только диагонали) ---------- */
   function pieceAttacks(pos, i) {
-    var p = pos.b[i], out = [];
-    if (!p) return out;
-    var f = fileOf(i), r = rankOf(i), nf, nr, k;
-    if (p.t === "P") {
-      for (k = -1; k <= 1; k += 2) {
-        nf = f + k; nr = r + DIR[p.s];
-        if (inB(nf, nr)) out.push(idx(nf, nr));
-      }
-      return out;
-    }
-    if (p.t === "N" || p.t === "K") {
-      var offs = p.t === "N" ? KN : KG;
-      for (k = 0; k < offs.length; k++) {
-        nf = f + offs[k][0]; nr = r + offs[k][1];
-        if (inB(nf, nr)) out.push(idx(nf, nr));
-      }
-      return out;
-    }
-    rays(pos, f, r, sliderDirs(p.t), function (to) { out.push(to); return true; });
+    var p = pos.b[i];
+    if (!p) return [];
+    if (p.t === "P") return PAWN_T[p.s][i];
+    if (p.t === "N") return KN_T[i];
+    if (p.t === "K") return KG_T[i];
+    var out = [];
+    rays(pos, fileOf(i), rankOf(i), sliderDirs(p.t), function (to) { out.push(to); return true; });
     return out;
   }
 
@@ -181,31 +194,15 @@
     return false;
   }
   function isAttacked(pos, sq, by) {
-    var f = fileOf(sq), r = rankOf(sq), k, nf, nr, p;
-    var d = DIR[by];
-    for (k = -1; k <= 1; k += 2) {
-      nf = f + k; nr = r - d;
-      if (inB(nf, nr)) {
-        p = pos.b[idx(nf, nr)];
-        if (p && p.s === by && p.t === "P") return true;
-      }
-    }
-    for (k = 0; k < KN.length; k++) {
-      nf = f + KN[k][0]; nr = r + KN[k][1];
-      if (inB(nf, nr)) {
-        p = pos.b[idx(nf, nr)];
-        if (p && p.s === by && p.t === "N") return true;
-      }
-    }
-    for (k = 0; k < KG.length; k++) {
-      nf = f + KG[k][0]; nr = r + KG[k][1];
-      if (inB(nf, nr)) {
-        p = pos.b[idx(nf, nr)];
-        if (p && p.s === by && p.t === "K") return true;
-      }
-    }
-    if (sliderHit(pos, f, r, RD, by, "RQ")) return true;
-    return sliderHit(pos, f, r, BD, by, "BQ");
+    var k, p;
+    var pa = PAWN_A[by][sq];
+    for (k = 0; k < pa.length; k++) { p = pos.b[pa[k]]; if (p && p.s === by && p.t === "P") return true; }
+    var kn = KN_T[sq];
+    for (k = 0; k < kn.length; k++) { p = pos.b[kn[k]]; if (p && p.s === by && p.t === "N") return true; }
+    var kg = KG_T[sq];
+    for (k = 0; k < kg.length; k++) { p = pos.b[kg[k]]; if (p && p.s === by && p.t === "K") return true; }
+    if (sliderHit(pos, fileOf(sq), rankOf(sq), RD, by, "RQ")) return true;
+    return sliderHit(pos, fileOf(sq), rankOf(sq), BD, by, "BQ");
   }
   function inCheck(pos, side) {
     var k = kingSq(pos, side);
@@ -309,11 +306,9 @@
       return out;
     }
     if (p.t === "N" || p.t === "K") {
-      var offs = p.t === "N" ? KN : KG;
-      for (k = 0; k < offs.length; k++) {
-        nf = f + offs[k][0]; nr = r + offs[k][1];
-        if (!inB(nf, nr)) continue;
-        to = idx(nf, nr); q = pos.b[to];
+      var targets = p.t === "N" ? KN_T[i] : KG_T[i];
+      for (k = 0; k < targets.length; k++) {
+        to = targets[k]; q = pos.b[to];
         if (!q || q.s === enemy) out.push(mk(i, to, q));
       }
       if (p.t === "K") out = out.concat(castleMoves(pos, i));
