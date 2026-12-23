@@ -1,8 +1,13 @@
 /* ============================================================
-   engine.js — собственный перебор задач (блок F, 0.6.0).
+   engine.js — собственный перебор задач (блок F, 0.6.1).
    Подключается после chess.js, до gen.js. Легальность — всегда за
    chess.js; engine только оценивает.
 
+   0.6.1 (блок B, точный перебор): PVS — первый ход узла полным
+   окном, остальные узким окном вокруг alpha с пересчётом полным
+   при попадании в окно. Отсекает дерево без потери точности:
+   при полном окне в корне оценки прежние, тот же seed даёт ту же
+   задачу. Таблица перестановок и порядок ходов из 0.6.0 сохранены.
    0.6.0 (Э2, ускорение): таблица перестановок (запоминание
    посчитанных позиций с флагами EXACT/LOWER/UPPER и нормировкой
    матовых оценок по ply), порядок ходов с «убийцами» и историей
@@ -23,7 +28,7 @@
    под шахом ищем все уходы, а не «стоим на месте»; отсечение по
    дельте учитывает превращение; мат по расстоянию (MATE - ply).
 
-   Перебор: negamax + альфа-бета + досчёт взятий (quiescence).
+   Перебор: negamax + альфа-бета + PVS + досчёт взятий (quiescence).
    Оценка в пешках: материал + мелкие поправки за центр/развитие.
 
    API:
@@ -217,7 +222,16 @@ function negamax(pos, depth, alpha, beta, ply, ev) {
   var best = -INF, bestMove = null;
   for (var i = 0; i < ms.length; i++) {
     var m = ms[i];
-    var sc = -negamax(C.applyMove(pos, m), depth - 1, -beta, -alpha, ply + 1, ev);
+    var sc;
+    if (i === 0) {
+      sc = -negamax(C.applyMove(pos, m), depth - 1, -beta, -alpha, ply + 1, ev);
+    } else {
+      /* PVS: узкое окно вокруг alpha; при попадании — пересчёт. */
+      sc = -negamax(C.applyMove(pos, m), depth - 1, -alpha - 1, -alpha, ply + 1, ev);
+      if (sc > alpha && sc < beta) {
+        sc = -negamax(C.applyMove(pos, m), depth - 1, -beta, -alpha, ply + 1, ev);
+      }
+    }
     if (sc > best) { best = sc; bestMove = m; }
     if (best > alpha) alpha = best;
     if (alpha >= beta) {
