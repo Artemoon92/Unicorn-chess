@@ -63,17 +63,34 @@
      requestCalc («Огр думает…», токен старта); bench.js — замер
      фоновых операций; screens.js — пункт «4» и имена спискам (блок C).
      Глубины/бюджеты/пороги приёма не менялись. Порядок подключения
-     не менялся. -->
+     не менялся.
+
+     Блок B (0.6.1): engine.js — PVS (узкое окно + пересчёт), точные
+     оценки при полном окне сохранены; chess.js — предпосчитанные
+     таблицы атак/ходов коня/короля/пешки (те же клетки и порядок).
+     Метки chess/engine подняты до 0.6.1.
+
+     Доводка оптимизации (pool 0.6.3): глубокая спекулятивная очередь —
+     prefetch греет и следующий уровень (обе стороны), level-up и
+     следующая задача берутся из очереди без ожидания.
+
+     Визуал, арты замков (screens 0.6.1): квадратные непрозрачные
+     открытки img/castles/<region>.png поверх векторной панорамы
+     (закруглённые углы + обводка); имя/пороги/маршрут вектором;
+     кольцо текущего замка → пунктирная рамка вокруг открытки;
+     у спасённого медальон принцессы; нет файла/не загрузилась —
+     остаётся векторный замок. Прокрутка и retina сохранены.
+     Порядок подключения не менялся. -->
 <script src="js/config.js?v=0.6.0"></script>
 <script src="js/fenlog.js?v=0.5.0"></script>
 <script src="js/util.js?v=0.5.0"></script>
 <script src="js/characters.js?v=0.5.0"></script>
 <script src="js/save.js?v=0.5.0"></script>
 <script src="js/audio.js?v=0.5.0"></script>
-<script src="js/chess.js?v=0.6.0"></script>
-<script src="js/engine.js?v=0.6.0"></script>
+<script src="js/chess.js?v=0.6.1"></script>
+<script src="js/engine.js?v=0.6.1"></script>
 <script src="js/gen.js?v=0.5.11"></script>
-<script src="js/pool.js?v=0.6.2"></script>
+<script src="js/pool.js?v=0.6.3"></script>
 <script src="js/board.js?v=0.5.0"></script>
 <script src="js/fx.js?v=0.5.0"></script>
 <script src="js/game.js?v=0.6.0"></script>
@@ -82,7 +99,7 @@
 <script src="js/wardrobe.js?v=0.5.0"></script>
 <script src="js/achievements.js?v=0.5.0"></script>
 <script src="js/bench.js?v=0.6.0"></script>
-<script src="js/screens.js?v=0.6.0"></script>
+<script src="js/screens.js?v=0.6.1"></script>
 <script src="js/main.js?v=0.5.0"></script>
 </body>
 </html>
