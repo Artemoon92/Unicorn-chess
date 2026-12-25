@@ -1,9 +1,13 @@
 /* ============================================================
-   bench.js — замер скорости генерации и загрузки (блок G, 0.6.0).
-   0.6.0 (Э5): добавлен замер фоновых операций Э4 — ответ огра
-   (nextStep) и наказание (punishMove): синхронно против воркера
-   (pool.requestCalc). Список «Задач на тропу» получил id/name и
-   связь с подписью (блок C). Остальной замер прежним.
+   bench.js — замер скорости генерации и загрузки (блок G, 0.6.1).
+   0.6.1 (починка замера «Фон»): фоновый ответ/наказание меряется на
+   ОТДЕЛЬНЫХ свежих позициях (другие seed), которые воркер ещё не
+   считал, — холодный TT. Раньше «фон» шёл на той же позиции, что и
+   синхронный замер/предгенерация, и показывал hit кэша 0–1 мс вместо
+   реального счёта. Подписи колонок уточнены («холодный кэш»).
+   Игра и движок не менялись.
+   0.6.0 (Э5): добавлен замер фоновых операций Э4 (nextStep/punish);
+   список «Задач на тропу» получил id/name и связь с подписью (блок C).
    Панель в «Родителям»: сравнивает три пути по каждой тропе:
      • синхронно (главный поток, интерфейс замирает на время счёта);
      • воркер (фоновый поток, раунд-трип сообщения);
@@ -95,15 +99,22 @@ function run(opts) {
     var t = U.gen.makeTask(mode, LEVEL, util.randSeed(), CFG.SIDE_U);
     if (!t || !t.good || !t.good.length) { res.calc[mode] = null; return Promise.resolve(); }
     var pos = t.pos, mv = t.good[0], sd = CFG.SIDE_U;
-    prog("Фон (ответ огра/наказание): " + mode + "…");
+    /* Отдельные свежие позиции для фонового замера: воркер их ещё не
+       считал (холодный TT), иначе «фон» показывал бы hit кэша 0–1 мс. */
+    var t2 = U.gen.makeTask(mode, LEVEL, util.randSeed(), CFG.SIDE_U);
+    var ok2 = !!(t2 && t2.good && t2.good.length);
+    var pos2 = ok2 ? t2.pos : pos, mv2 = ok2 ? t2.good[0] : mv;
+    var t3 = U.gen.makeTask(mode, LEVEL, util.randSeed(), CFG.SIDE_U);
+    var pos3 = (t3 && t3.good && t3.good.length) ? t3.pos : pos;
+    prog("Фон (ответ огра/наказание, холодный кэш): " + mode + "…");
     return tick().then(function () {
       var a = now(); U.gen.nextStep(pos, mode, sd, LEVEL, mv); var nextSync = now() - a;
       var b = now(); U.gen.punishMove(pos); var punishSync = now() - b;
       var c = now();
-      return U.pool.requestCalc("nextStep", { pos: pos, mode: mode, side: sd, level: LEVEL, move: mv }).then(function () {
+      return U.pool.requestCalc("nextStep", { pos: pos2, mode: mode, side: sd, level: LEVEL, move: mv2 }).then(function () {
         var nextWorker = now() - c;
         var d = now();
-        return U.pool.requestCalc("punish", { pos: pos }).then(function () {
+        return U.pool.requestCalc("punish", { pos: pos3 }).then(function () {
           var punishWorker = now() - d;
           res.calc[mode] = { nextSync: nextSync, nextWorker: nextWorker, punishSync: punishSync, punishWorker: punishWorker };
         });
@@ -164,10 +175,10 @@ function mountPanel(container) {
     });
     var cold = E("div", { class: "scr-bench-cold", text: "Холодный старт воркера (первая задача): " + Math.round(res.coldMs) + " мс. Из очереди — почти 0 мс, потому что задача уже посчитана заранее." });
     table.appendChild(cold);
-    var sep = E("div", { class: "scr-bench-cold", text: "Фон: ответ огра и наказание (Э4) — считаются в воркере, доска не замирает." });
+    var sep = E("div", { class: "scr-bench-cold", text: "Фон: ответ огра и наказание (Э4) — считаются в воркере на холодном кэше (отдельные свежие позиции), доска не замирает." });
     table.appendChild(sep);
     var ch = E("div", { class: "scr-bench-tr scr-bench-th" });
-    ["Тропа", "Ответ: синхронно", "Ответ: фон", "Наказание: синхронно", "Наказание: фон"].forEach(function (h) {
+    ["Тропа", "Ответ: синхронно", "Ответ: фон (холодный)", "Наказание: синхронно", "Наказание: фон (холодный)"].forEach(function (h) {
       ch.appendChild(E("span", { text: h }));
     });
     table.appendChild(ch);
