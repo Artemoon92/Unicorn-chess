@@ -1,7 +1,9 @@
 /* ============================================================
-   rewards.js — сундук и награды (блок F). Выдача идемпотентна.
+   rewards.js — сундук и награды (блок F, 0.6.0). Выдача идемпотентна.
    Мутации только через U.save.update.
-
+   0.6.0 (дочистка принцесс): убраны имена принцесс, princessName и
+   поле princesses в сводке — принцессы удалены из игры. Сундук,
+   предметы, редкости и бейджи не менялись.
    Блок F:
    • Сундук: жребий редкости 75/20/5 (обычное/редкое/особое).
      Случайный ещё не открытый предмет выпавшей редкости; если её
@@ -11,15 +13,13 @@
    • Юбилеев 5/15/30 нет — нечему пропускаться.
    • Награды (достижения) дают только бейджи: grantSpecial ничего
      не выдаёт и не добавляет звёзд (потоп убран).
-   • Замок даёт принцессу и праздник, но НЕ предмет: grantCastle
+   • Замок даёт праздник на карте, но НЕ предмет: grantCastle
      возвращает null.
    ============================================================ */
 (function () {
   "use strict";
   window.U = window.U || {};
   var CFG = U.config;
-
-  var PRINCESS_NAMES = ["Аврора", "Белла", "Селена"];
 
   /* ---------- Имена ---------- */
   function itemName(id) {
@@ -39,7 +39,6 @@
     var r = rarityOf(id);
     return r ? (CFG.DECO_RARITY_NAMES[r] || r) : "";
   }
-  function princessName(v) { return PRINCESS_NAMES[v % PRINCESS_NAMES.length]; }
 
   /* ---------- Открытие предметов ---------- */
   function isUnlocked(id) { return U.save.state.deco.unlocked.indexOf(id) >= 0; }
@@ -91,7 +90,7 @@
     return null;
   }
 
-  /* Замок: принцесса и праздник на карте; предмета нет. */
+  /* Замок: праздник на карте; предмета нет. */
   function grantCastle() {
     return null;
   }
@@ -106,7 +105,6 @@
     return {
       stars: totalStars(),
       eaten: st.eaten,
-      princesses: st.princesses.length,
       decoUnlocked: st.deco.unlocked.length,
       decoTotal: CFG.DECO.length,
       chestLeft: poolBy(["common", "rare", "special"]).length
@@ -123,7 +121,6 @@
     itemName: itemName,
     rarityOf: rarityOf,
     rarityName: rarityName,
-    princessName: princessName,
     summary: summary
   };
 })();
