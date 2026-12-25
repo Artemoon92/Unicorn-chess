@@ -54,8 +54,9 @@
 
      Раунд 0.6 — ускорение расчёта (блок A, Э1–Э5 + блок C).
      Метки по файлам (своя нумерация у каждого): config/game 0.6.0,
-     chess/engine 0.6.1, pool 0.6.3, bench 0.6.1. Неизменённые файлы
-     держат прежние метки (gen/modes 0.5.11, остальные 0.5.0).
+     chess/engine 0.6.1, pool 0.6.3, bench 0.6.1, screens.js 0.6.3,
+     save/rewards 0.6.0, screens.css 0.6.2. Неизменённые файлы держат
+     прежние метки (gen/modes 0.5.11, остальные 0.5.0).
      chess.js — ход с откатом + кэш королей + таблицы атак;
      engine.js — таблица перестановок + порядок ходов + PVS;
      pool.js — до 4 потоков, очередь 2 + следующий уровень,
@@ -76,16 +77,16 @@
      горизонтальной прокрутки и без налезания на соседей); карточка =
      арт-открытка img/castles/<region>.png (векторная страховка) +
      имя региона + статус/пороги; текущий замок в золотой пунктирной
-     рамке; спасённый — зелёный «спасён». Принцессы убраны из игры
-     (UI): нет ряда принцесс, статистики «Принцесс», push в
-     rescueEligible; спасение замков и прогресс сохраняются.
-     Дочистка принцесс в save.js/rewards.js — следующим шагом.
+     рамке; спасённый — зелёный «спасён». Принцессы убраны из игры:
+     нет ряда принцесс, статистики «Принцесс», push в rescueEligible;
+     спасение замков и прогресс сохраняются. Дочистка принцесс в
+     save.js 0.6.0 и rewards.js 0.6.0 — закрыто.
      Порядок подключения не менялся. -->
 <script src="js/config.js?v=0.6.0"></script>
 <script src="js/fenlog.js?v=0.5.0"></script>
 <script src="js/util.js?v=0.5.0"></script>
 <script src="js/characters.js?v=0.5.0"></script>
-<script src="js/save.js?v=0.5.0"></script>
+<script src="js/save.js?v=0.6.0"></script>
 <script src="js/audio.js?v=0.5.0"></script>
 <script src="js/chess.js?v=0.6.1"></script>
 <script src="js/engine.js?v=0.6.1"></script>
@@ -95,7 +96,7 @@
 <script src="js/fx.js?v=0.5.0"></script>
 <script src="js/game.js?v=0.6.0"></script>
 <script src="js/modes.js?v=0.5.11"></script>
-<script src="js/rewards.js?v=0.5.0"></script>
+<script src="js/rewards.js?v=0.6.0"></script>
 <script src="js/wardrobe.js?v=0.5.0"></script>
 <script src="js/achievements.js?v=0.5.0"></script>
 <script src="js/bench.js?v=0.6.1"></script>
