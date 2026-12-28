@@ -1,26 +1,33 @@
 /* ============================================================
-   characters.js — единый дом рисунков персонажей. 0.7.0.
+   characters.js — единый дом рисунков персонажей. 0.7.2.
    Подключается сразу после util.js: wardrobe и игровой экран
    берут отсюда и кота, и огра.
 
-   0.7.0 (раунд 0.7, качество модельки кота): поза прежняя —
-   сидя, лицом к экрану; все опорные точки и посадочные места
-   украшений НЕ менялись: лапы (70,183)/(130,183)/(112,181),
+   0.7.2 (радикальное повышение качества, вариант 1): сменена
+   ТЕХНИКА рисунка кота, поза и геометрия не менялись.
+   • Цельные живые контуры вместо набора овалов: тельце — одна
+     плавная форма с бёдрами, лапы — фасольки, голова — мягкий
+     контур с шерстинками-зубчиками на щеках.
+   • Разная толщина линий: внешний контур толще, внутренние
+     детали тоньше — появляется глубина.
+   • Плавные переходы цвета (без размытий и фильтров): тельце
+     теплеет книзу, грудка светится, уши розовеют к верху,
+     рог золотой с бликом, глаза с глубокой радужкой, румянец
+     и тени мягкие радиальные.
+   • Хвост сужается к концу (слои линий разной толщины),
+     кольца и сиреневый кончик по форме.
+   • Светотень: тень под подбородком, бок в полутени, складки
+     бёдер, прядки на грудке.
+   Опорные точки НЕ менялись: лапы (70,183)/(130,183)/(112,181),
    уши (60,58)/(140,58), хвост (150,146)/(162,132)/(168,113),
-   бусы y=146/158, голова ~круг r45 с центром (100,90).
-   Подогнано под референс из стартового меню:
-   • глаза спокойного лица крупнее и круглее, блик больше;
-   • щёки пухлее (голова — мягкий путь вместо голого круга),
-     светлая мордочка вокруг носа, усики лёгкой дугой;
-   • уши с мягкими кончиками и большей розовой внутренней стороной;
-   • рог с диагональными спиральными витками вместо поперечных полос;
-   • хвост толще, кольца чище, кончик закруглённый сиреневый
-     (по-прежнему без шарика на конце);
-   • пальчики на лапках, лёгкая тень под подбородком и прядки
-     на грудке.
+   бусы y=146/158, голова ~круг r45 с центром (100,90) — очки,
+   корона и серьги садятся на прежние места.
+   Рог по-прежнему отдельная группа .wrd-horn-base (возвращается
+   как hornBase): wardrobe по новому правилу прячет её целиком
+   под шляпой/колпаком/панамой и оставляет под короной частично.
    Лица радость/грусть/подмигивание и шаг — без изменений.
-   Правая передняя лапа теперь группа .wrd-paw-r (лапа+пальчики),
-   чтобы при шаге скрывалась целиком. Огр не менялся.
+   Правая передняя лапа — группа .wrd-paw-r (скрывается при шаге).
+   Огр не менялся.
    ============================================================ */
 (function () {
   "use strict";
@@ -28,11 +35,13 @@
   var CFG = U.config, util = U.util, S = util.svg, E = util.el;
   var INK = "#3A2E55", CREAM = "#FFF6E9", GOLD = "#FFD166", ROSE = "#FF8FAB",
       LAV = "#A78BFA", LAVD = "#7C5FD3", TURQ = "#4ECDC4", ROSED = "#F06292";
+  var BODY_HI = "#FFFDF6", BODY_LO = "#F1DFC4", PAW = "#FFFDF6";
   var OGRE = "#8CBF3F", OGRE_D = "#5E8C2A", OGRE_L = "#A9D465",
       MOUTH = "#8C2733", BROWN = "#6B4423", HOLE = "#40521F";
 
   var OGRE_VIEW = "0 0 200 240";      /* весь огр с тельцем */
   var OGRE_HEAD_VIEW = "12 10 176 156"; /* только голова: значок */
+  var SEQ = 0; /* счётчик имён переходов цвета: у каждого кота свои */
 
   function add(g, tag, a) { var n = S(tag, a); g.appendChild(n); return n; }
   function P(g, d, fill, sw, extra) {
@@ -52,6 +61,13 @@
     return add(g, "circle", { cx: cx, cy: cy, r: r, fill: fill,
       stroke: INK, "stroke-width": sw == null ? 2 : sw });
   }
+  function stops(g, list) {
+    list.forEach(function (s) {
+      var a = { offset: s[0], "stop-color": s[1] };
+      if (s[2] != null) a["stop-opacity"] = s[2];
+      add(g, "stop", a);
+    });
+  }
 
   /* ============================================================
      КОТ. Слои украшений создаются в порядке CFG.DECO_LAYERS;
@@ -60,6 +76,24 @@
      ============================================================ */
   function mascotSvg() {
     var svg = S("svg", { class: "wrd-svg", viewBox: "0 0 200 210" });
+    var uid = ++SEQ;
+    var defs = add(svg, "defs", {});
+    function url(n) { return "url(#" + uid + "-" + n + ")"; }
+    var gBody = add(defs, "linearGradient", { id: uid + "-body", x1: 0, y1: 0, x2: 0, y2: 1 });
+    stops(gBody, [[0, BODY_HI], [0.5, CREAM], [1, BODY_LO]]);
+    var gBelly = add(defs, "radialGradient", { id: uid + "-belly", cx: 0.5, cy: 0.4, r: 0.65 });
+    stops(gBelly, [[0, "#FFFFFF", 0.95], [1, "#FFFFFF", 0]]);
+    var gBlush = add(defs, "radialGradient", { id: uid + "-blush", cx: 0.5, cy: 0.5, r: 0.5 });
+    stops(gBlush, [[0, ROSE, 0.6], [1, ROSE, 0]]);
+    var gEar = add(defs, "linearGradient", { id: uid + "-ear", x1: 0, y1: 0, x2: 0, y2: 1 });
+    stops(gEar, [[0, ROSED], [1, "#FFD3E0"]]);
+    var gHorn = add(defs, "linearGradient", { id: uid + "-horn", x1: 0, y1: 1, x2: 0.9, y2: 0 });
+    stops(gHorn, [[0, "#EFA93B"], [0.45, GOLD], [1, "#FFE9A8"]]);
+    var gEye = add(defs, "radialGradient", { id: uid + "-eye", cx: 0.38, cy: 0.32, r: 0.75 });
+    stops(gEye, [[0, "#6B5A8C"], [0.55, "#3A2E55"], [1, "#221A30"]]);
+    var gShadow = add(defs, "radialGradient", { id: uid + "-shadow", cx: 0.5, cy: 0.5, r: 0.5 });
+    stops(gShadow, [[0, INK, 0.12], [1, INK, 0]]);
+
     var layers = {};
     CFG.DECO_LAYERS.forEach(function (name) {
       layers[name] = add(svg, "g", { class: "wrd-layer wrd-l-" + name });
@@ -72,66 +106,95 @@
     function a2(tag, at) { return add(body, tag, at); }
     function h2(tag, at) { return add(headArt, tag, at); }
 
-    a2("ellipse", { cx: 100, cy: 198, rx: 54, ry: 8, fill: INK, opacity: .12 });
-    /* хвост: толще прежнего, кремовый с сиреневыми кольцами,
-       кончик закруглённый сиреневый, без шарика; линия проходит
-       через опорные точки хвостовых украшений */
-    var TAIL_D = "M134,164 C146,158 152,150 156,140 C160,131 164,122 168,113";
-    L(body, TAIL_D, INK, 16);
-    L(body, TAIL_D, CREAM, 13);
+    /* мягкая контактная тень под котом */
+    a2("ellipse", { cx: 100, cy: 198, rx: 56, ry: 9, fill: url("shadow") });
+
+    /* хвост: сужается к концу, кольца и сиреневый кончик по форме;
+       линия проходит через опорные точки хвостовых украшений */
+    L(body, "M134,164 C146,158 152,150 156,140", INK, 17);
+    L(body, "M156,140 C160,131 164,122 166,117", INK, 14);
+    L(body, "M166,117 L168,113", INK, 11.5);
+    L(body, "M134,164 C146,158 152,150 156,140", CREAM, 13.5);
+    L(body, "M156,140 C160,131 164,122 166,117", CREAM, 11);
+    L(body, "M166,117 L168,113", CREAM, 9);
     L(body, "M147,152 L153,145", LAV, 11, { "stroke-linecap": "butt" });
-    L(body, "M157,135 L162,128", LAV, 11, { "stroke-linecap": "butt" });
-    L(body, "M165.5,120 L168,113", LAV, 11);
-    /* тельце: пухлое сидячее */
-    a2("ellipse", { cx: 100, cy: 154, rx: 44, ry: 38, fill: CREAM, stroke: INK, "stroke-width": 3 });
-    a2("ellipse", { cx: 100, cy: 164, rx: 24, ry: 20, fill: "#FFFFFF", opacity: .75 });
-    /* мягкая тень под подбородком и прядки на грудке */
-    a2("ellipse", { cx: 100, cy: 139, rx: 19, ry: 6, fill: INK, opacity: .06 });
-    L(body, "M88,149 Q90,153 88,157 M100,147 Q102,152 100,156 M112,149 Q110,153 112,157", LAV, 2, { opacity: .3 });
-    /* лапы с пальчиками; правая передняя — группой, чтобы при
-       шаге скрывалась целиком вместе с пальчиками */
-    [[70, 186, 15, 9], [130, 186, 15, 9], [88, 184, 9, 12]].forEach(function (p) {
-      a2("ellipse", { cx: p[0], cy: p[1], rx: p[2], ry: p[3], fill: CREAM, stroke: INK, "stroke-width": 3 });
+    L(body, "M158,133 L162,126", LAV, 8.5, { "stroke-linecap": "butt" });
+    L(body, "M165,119 L168,113", LAV, 7);
+
+    /* тельце: цельная плавная форма с бёдрами, без внутренних швов */
+    a2("path", {
+      d: "M56,166 C54,146 64,128 82,122 C92,118 108,118 118,122 C136,128 146,146 144,166 C143,178 136,186 124,189 C108,193 92,193 76,189 C64,186 57,178 56,166 Z",
+      fill: url("body"), stroke: INK, "stroke-width": 3.5, "stroke-linejoin": "round"
     });
-    L(body, "M64,184 L64,190 M76,184 L76,190", INK, 2, { opacity: .35 });
-    L(body, "M124,184 L124,190 M136,184 L136,190", INK, 2, { opacity: .35 });
-    L(body, "M85,188 L85,193 M91,188 L91,193", INK, 2, { opacity: .35 });
+    /* светящаяся грудка и прядки шерсти */
+    a2("ellipse", { cx: 100, cy: 163, rx: 23, ry: 19, fill: url("belly") });
+    L(body, "M86,150 Q89,145 92,150 M96,148 Q100,143 104,148 M108,150 Q111,145 114,150", "#FFFFFF", 2.2, { opacity: .8 });
+    /* полутона: бок в тени, складки бёдер, тень под подбородком */
+    a2("path", {
+      d: "M138,140 C144,152 145,166 142,176 C138,184 132,188 126,189 C134,182 138,170 137,156 C136.5,148 136,144 138,140 Z",
+      fill: INK, opacity: .05
+    });
+    L(body, "M64,158 C60,166 60,176 66,183 M136,158 C140,166 140,176 134,183", INK, 2, { opacity: .28 });
+    a2("ellipse", { cx: 100, cy: 140, rx: 17, ry: 6, fill: url("shadow") });
+
+    /* лапы-фасольки: верхняя линия читается как складка ноги */
+    P(body, "M56,186 C56,178 62,175 70,175 C78,175 84,178 84,186 C84,192 78,195 70,195 C62,195 56,192 56,186 Z", PAW, 2.6);
+    P(body, "M80,185 C80,177 84,174 88,174 C92,174 96,177 96,185 C96,192 92,195 88,195 C84,195 80,192 80,185 Z", PAW, 2.6);
+    P(body, "M116,186 C116,178 122,175 130,175 C138,175 144,178 144,186 C144,192 138,195 130,195 C122,195 116,192 116,186 Z", PAW, 2.6);
+    L(body, "M64,189 L64,193 M76,189 L76,193", INK, 2, { opacity: .4 });
+    L(body, "M85,189 L85,193 M91,189 L91,193", INK, 2, { opacity: .4 });
+    L(body, "M124,189 L124,193 M136,189 L136,193", INK, 2, { opacity: .4 });
+    /* правая передняя лапа — группой, при шаге скрывается целиком */
     var pawR = add(body, "g", { class: "wrd-paw-r" });
-    add(pawR, "ellipse", { cx: 112, cy: 184, rx: 9, ry: 12, fill: CREAM, stroke: INK, "stroke-width": 3 });
-    L(pawR, "M109,188 L109,193 M115,188 L115,193", INK, 2, { opacity: .35 });
+    P(pawR, "M104,185 C104,177 108,174 112,174 C116,174 120,177 120,185 C120,192 116,195 112,195 C108,195 104,192 104,185 Z", PAW, 2.6);
+    L(pawR, "M109,189 L109,193 M115,189 L115,193", INK, 2, { opacity: .4 });
     var walk = add(body, "g", { class: "wrd-walk", style: "display:none" });
-    add(walk, "ellipse", { cx: 121, cy: 171, rx: 9, ry: 12, transform: "rotate(-28 121 171)", fill: CREAM, stroke: INK, "stroke-width": 3 });
+    add(walk, "path", {
+      d: "M113,171 C113,163 117,160 121,160 C125,160 129,163 129,171 C129,178 125,181 121,181 C117,181 113,178 113,171 Z",
+      transform: "rotate(-28 121 171)", fill: PAW, stroke: INK, "stroke-width": 2.6
+    });
     add(walk, "path", { d: "M36,146 Q28,150 30,158 M42,160 Q34,164 36,172", fill: "none", stroke: LAV, "stroke-width": 3, "stroke-linecap": "round", opacity: .7 });
-    /* уши: мягкие кончики, розовая внутренняя сторона крупнее */
-    h2("path", { d: "M64,70 L59,31 Q57,25 62,28 L88,52 Q74,58 64,70 Z", fill: CREAM, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
-    h2("path", { d: "M136,70 L141,31 Q143,25 138,28 L112,52 Q126,58 136,70 Z", fill: CREAM, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
-    h2("path", { d: "M65,55 L61,33 L79,47 Q71,50 65,55 Z", fill: ROSE });
-    h2("path", { d: "M135,55 L139,33 L121,47 Q129,50 135,55 Z", fill: ROSE });
-    /* голова: пухлые щёки, верх и ширина как у прежнего круга —
-       очки, корона и серьги садятся на прежние места */
-    h2("path", { d: "M55,90 C55,65 75,45 100,45 C125,45 145,65 145,90 C145,102 142,112 136,120 C128,131 116,136 100,136 C84,136 72,131 64,120 C58,112 55,102 55,90 Z", fill: CREAM, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
+
+    /* уши: изогнутые, с розовой внутренней стороной с переходом */
+    h2("path", { d: "M64,70 C60,56 58,40 59,30 C59,26 62,25 64,28 C70,36 80,46 88,52 C80,56 70,62 64,70 Z", fill: CREAM, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
+    h2("path", { d: "M136,70 C140,56 142,40 141,30 C141,26 138,25 136,28 C130,36 120,46 112,52 C120,56 130,62 136,70 Z", fill: CREAM, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
+    h2("path", { d: "M66,56 C63,46 62,38 62,33 C66,38 73,44 79,48 C74,50 69,53 66,56 Z", fill: url("ear") });
+    h2("path", { d: "M134,56 C137,46 138,38 138,33 C134,38 127,44 121,48 C126,50 131,53 134,56 Z", fill: url("ear") });
+    /* голова: мягкий контур с шерстинками на щеках; верх и ширина
+       как у прежнего круга — очки и корона садятся на те же места */
+    h2("path", {
+      d: "M55,88 C55,64 75,45 100,45 C125,45 145,64 145,88 C145,98 143,107 139,114 L142,118 L136,120 L139,126 L132,127 C124,134 112,137 100,137 C88,137 76,134 68,127 L61,126 L64,120 L58,118 L61,114 C57,107 55,98 55,88 Z",
+      fill: url("body"), stroke: INK, "stroke-width": 3.5, "stroke-linejoin": "round"
+    });
     /* светлая мордочка вокруг носа */
-    h2("ellipse", { cx: 100, cy: 104, rx: 14, ry: 10, fill: "#FFFFFF", opacity: .55 });
-    /* единорогий рог между ушами: спиральные витки */
-    h2("path", { d: "M92,48 L100,10 L108,48 Q100,54 92,48 Z", fill: GOLD, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round" });
-    L(headArt, "M94,43 Q100,39 105.5,37", "#EFA93B", 2.4);
-    L(headArt, "M95.6,33 Q100,30 103.8,29", "#EFA93B", 2.4);
-    L(headArt, "M97.2,24 Q100,22 102.2,21.5", "#EFA93B", 2.4);
+    h2("ellipse", { cx: 100, cy: 104, rx: 14, ry: 10, fill: "#FFFFFF", opacity: .5 });
+    /* единорогий рог: золотой с переходом и бликом, спиральные
+       витки; отдельная группа — убор прячет её по правилу */
+    var hornBase = add(headArt, "g", { class: "wrd-horn-base" });
+    P(hornBase, "M92,48 C94,36 97,22 100,10 C103,22 106,36 108,48 C105,52 95,52 92,48 Z", url("horn"), 3);
+    L(hornBase, "M94,43 Q100,39 105.5,37", "#EFA93B", 2.4);
+    L(hornBase, "M95.6,33 Q100,30 103.8,29", "#EFA93B", 2.4);
+    L(hornBase, "M97.2,24 Q100,22 102.2,21.5", "#EFA93B", 2.4);
+    L(hornBase, "M95,40 C96.5,30 98,20 99.5,13", "#FFF6E9", 1.6, { opacity: .7 });
     /* мягкие усики дугой, по два с каждой стороны */
-    h2("path", { d: "M57,95 Q64,97 71,98 M57,107 Q64,106 71,104 M143,95 Q136,97 129,98 M143,107 Q136,106 129,104", stroke: INK, "stroke-width": 2, opacity: .45, "stroke-linecap": "round", fill: "none" });
-    h2("ellipse", { cx: 70, cy: 105, rx: 8, ry: 6, fill: ROSE, opacity: .5 });
-    h2("ellipse", { cx: 130, cy: 105, rx: 8, ry: 6, fill: ROSE, opacity: .5 });
-    h2("path", { d: "M96,99 Q100,96 104,99 Q100,105 96,99 Z", fill: ROSED });
+    h2("path", { d: "M57,95 Q64,97 71,98 M57,107 Q64,106 71,104 M143,95 Q136,97 129,98 M143,107 Q136,106 129,104", stroke: INK, "stroke-width": 2, opacity: .4, "stroke-linecap": "round", fill: "none" });
+    /* румянец мягким пятном без резких краёв */
+    h2("ellipse", { cx: 70, cy: 105, rx: 9, ry: 6.5, fill: url("blush") });
+    h2("ellipse", { cx: 130, cy: 105, rx: 9, ry: 6.5, fill: url("blush") });
+    /* носик с бликом */
+    h2("path", { d: "M96.5,99 Q100,96.5 103.5,99 Q102,104 100,104.5 Q98,104 96.5,99 Z", fill: ROSED });
+    h2("circle", { cx: 98.6, cy: 99.6, r: 1, fill: "#FFFFFF", opacity: .8 });
 
     var faces = {};
-    /* Покой: большие круглые глаза с крупным бликом сверху,
-       маленьким снизу и лёгкой нижней подсветкой; ротик-улыбка. */
+    /* Покой: большие глаза с глубокой радужкой, бликами и веком;
+       ротик-улыбка. */
     faces.idle = add(headArt, "g", { class: "wrd-face-idle" });
     [[81, 90], [119, 90]].forEach(function (e) {
-      add(faces.idle, "ellipse", { cx: e[0], cy: e[1], rx: 8, ry: 9, fill: INK });
+      add(faces.idle, "ellipse", { cx: e[0], cy: e[1], rx: 8, ry: 9, fill: url("eye") });
       add(faces.idle, "circle", { cx: e[0] - 2.5, cy: e[1] - 3.5, r: 3.4, fill: "#fff" });
       add(faces.idle, "circle", { cx: e[0] + 3, cy: e[1] + 3.5, r: 1.8, fill: "#fff", opacity: .9 });
       add(faces.idle, "path", { d: "M" + (e[0] - 4.5) + "," + (e[1] + 6) + " Q" + e[0] + "," + (e[1] + 8.5) + " " + (e[0] + 4.5) + "," + (e[1] + 6), stroke: "#fff", "stroke-width": 2, fill: "none", opacity: .35, "stroke-linecap": "round" });
+      add(faces.idle, "path", { d: "M" + (e[0] - 8) + "," + (e[1] - 6) + " Q" + e[0] + "," + (e[1] - 10.5) + " " + (e[0] + 8) + "," + (e[1] - 6), stroke: INK, "stroke-width": 2.2, fill: "none", opacity: .8, "stroke-linecap": "round" });
     });
     add(faces.idle, "path", { d: "M100,104 Q96,110 90,107 M100,104 Q104,110 110,107", stroke: INK, "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" });
 
@@ -147,14 +210,14 @@
     add(faces.sad, "path", { d: "M74,98 Q69,106 74,110 Q79,106 74,98 Z", fill: "#9BE8F5", stroke: TURQ, "stroke-width": 2 });
 
     faces.wink = add(headArt, "g", { class: "wrd-face-wink", style: "display:none" });
-    add(faces.wink, "ellipse", { cx: 81, cy: 90, rx: 7, ry: 8, fill: INK });
+    add(faces.wink, "ellipse", { cx: 81, cy: 90, rx: 7, ry: 8, fill: url("eye") });
     add(faces.wink, "circle", { cx: 78.5, cy: 87, r: 3, fill: "#fff" });
     add(faces.wink, "path", { d: "M111,90 Q119,96 127,90", stroke: INK, "stroke-width": 3.5, fill: "none", "stroke-linecap": "round" });
     add(faces.wink, "path", { d: "M111,78 Q119,74 127,78", stroke: INK, "stroke-width": 2.2, fill: "none", "stroke-linecap": "round", opacity: .8 });
     add(faces.wink, "path", { d: "M92,106 Q100,112 110,106", stroke: INK, "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" });
 
     return { svg: svg, layers: layers, faces: faces, walk: walk,
-             pawR: body.querySelector(".wrd-paw-r") };
+             pawR: body.querySelector(".wrd-paw-r"), hornBase: hornBase };
   }
 
   /* Один голос настроения кота: лица и шаг переключаются здесь,
