@@ -2,6 +2,10 @@
    screens.css — экранная специфика и маскот. Шестой стиль.
    Настроения героя, оформление титула/замка/родителей,
    HUD-панели, входная анимация экранов.
+   0.7.0 (раунд 0.7, кот): неподвижный кот гардероба
+   (.wrd-hero.wrd-still) — покачивание, прыжки, шаг, взмахи
+   крыльев и пульс погашены; лица переключаются как раньше.
+   Игра и титул живут по-прежнему.
    0.6.2 (визуал, карта сеткой): карта замков — адаптивная сетка
    карточек в несколько рядов (auto-fill minmax 220px); карточка =
    арт + имя + статус/пороги; текущий замок в золотой пунктирной
@@ -38,6 +42,12 @@
   30%{transform:rotate(3deg) translateY(-2px)}
   60%{transform:rotate(-2deg)}
 }
+
+/* 0.7.0: неподвижный кот (гардероб): ни покачивания, ни взмахов;
+   настроение и лица продолжают переключаться. */
+.wrd-hero.wrd-still .wrd-svg,
+.wrd-hero.wrd-still .wrd-wings,
+.wrd-hero.wrd-still .wrd-glow{animation:none}
 
 .wrd-glow{animation:wrd-glow 2.6s var(--ease) infinite;transform-box:fill-box;transform-origin:center}
 @keyframes wrd-glow{50%{opacity:.62;transform:scale(1.04)}}
@@ -92,7 +102,7 @@
   75%{transform:scaleY(.98)}
 }
 @keyframes ogre-angry{
-  25%{transform:translateY(4px) rotate(3deg) scale(1.03)}
+  25%{transform:translateY(4px) rotate(2deg) scale(1.03)}
   55%{transform:translateY(2px) rotate(-2deg)}
 }
 @keyframes ogre-smirk{
