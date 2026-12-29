@@ -1,5 +1,14 @@
 /* ============================================================
-   game.js — игровой цикл (блок F + блок G, 0.6.0).
+   game.js — игровой цикл (блок F + блок G, 0.7.1).
+   0.7.1 (подсказка по тропам, без текста): кнопка «Подсказка»
+   больше НЕ рисует карту угроз по всей доске. Она ставит одно
+   мигающее кольцо на ключевую фигуру тропы: развитие — фигура,
+   которую стоит вывести; охота — слабая вражеская фигура;
+   щит — наша фигура под боем; эксперт — по скрытой тропе.
+   Повторное нажатие гасит кольцо. Счётчик «Подсказок» — одно
+   использование на задачу. Замок до первой ошибки и авто-кольцо
+   после двух ошибок — как раньше. Текстовых фраз подсказка не
+   добавляет (ребёнок ещё плохо читает).
    0.6.0 (Э4): ответ огра в многоходовой задаче (nextStep) и
    наказание после ошибки (punishMove) считаются в воркере через
    pool.requestCalc — доска не замирает, на время счёта «Огр
@@ -192,21 +201,43 @@ function selectPiece(i) {
   say("Куда пойдёт фигура?");
 }
 
-/* ---------- Подсказка ---------- */
+/* ---------- Подсказка (0.7.1: по тропам, без текста) ----------
+   Одно мигающее кольцо на ключевую фигуру тропы. Карты угроз
+   по всей доске больше нет. Повторное нажатие гасит кольцо. */
+function hintSquare() {
+  var base = task.baseMode || task.mode;
+  var good = task.good || [];
+  if (base === "hunt") {
+    var cap = good.filter(function (m) { return m.capture; })[0];
+    if (cap) return cap.to;
+    return task.hint ? task.hint.square : -1;
+  }
+  if (base === "shield") {
+    if (U.gen && U.gen.hangingSquares) {
+      var hang = U.gen.hangingSquares(task.pos, task.side);
+      if (hang && hang.length) return hang[0];
+    }
+    return task.hint ? task.hint.piece : -1;
+  }
+  if (good.length) return good[0].from;
+  return task.hint ? task.hint.piece : -1;
+}
 function kitty() {
   if (!kittyOpen || !task || phase === "anim" || phase === "reward" || phase === "load") return;
   if (kittyShown) {
-    board.threats(null);
+    board.mark({});
     kittyShown = false;
-    say("Подсказка спрятана. Теперь ходи!");
     return;
   }
-  board.threats(map);
+  var sq = hintSquare();
+  if (sq == null || sq < 0) return;
+  board.mark({ hint: sq });
   kittyShown = true;
-  kitUsed = true;
-  U.save.update(function (s) { s.stats.hint++; });
+  if (!kitUsed) {
+    kitUsed = true;
+    U.save.update(function (s) { s.stats.hint++; });
+  }
   U.audio.play("sparkle");
-  say("Красные клетки бьют огры. Зелёные защищают наши фигуры.");
 }
 
 /* ---------- Копирование FEN (0.5.1) ---------- */
@@ -407,7 +438,7 @@ function blunder(e, m) {
             later(function () {
               resetRitual();
               mood("idle");
-              if (justUnlocked) say("Подсказка открыта! Нажми — увидишь, кто бьёт и кто защищает.");
+              if (justUnlocked) say("Подсказка открыта.");
               else say("Ничего страшного! Попробуй другой ход.");
               if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
             }, 900);
@@ -419,7 +450,7 @@ function blunder(e, m) {
       later(function () {
         resetRitual();
         mood("idle");
-        if (justUnlocked) say("Подсказка открыта! Нажми — увидишь, кто бьёт и кто защищает.");
+        if (justUnlocked) say("Подсказка открыта.");
         else say("Ничего страшного! Попробуй другой ход.");
         if (errors >= CFG.HINT_AFTER_ERRORS && task.hint) board.mark({ hint: task.hint.square });
       }, 1500);
