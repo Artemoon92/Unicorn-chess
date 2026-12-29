@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="css/layout.css?v=0.5.0">
 <link rel="stylesheet" href="css/board.css?v=0.5.0">
 <link rel="stylesheet" href="css/ui.css?v=0.5.0">
-<link rel="stylesheet" href="css/screens.css?v=0.6.2">
+<link rel="stylesheet" href="css/screens.css?v=0.7.0">
 <link rel="stylesheet" href="css/fx.css?v=0.5.0">
 </head>
 <body>
@@ -81,11 +81,26 @@
      нет ряда принцесс, статистики «Принцесс», push в rescueEligible;
      спасение замков и прогресс сохраняются. Дочистка принцесс в
      save.js 0.6.0 и rewards.js 0.6.0 — закрыто.
+     Порядок подключения не менялся.
+
+     Раунд 0.7 — качество кота и гардероб. Метки по файлам:
+     characters 0.7.5, wardrobe 0.7.0, screens.css 0.7.0,
+     config 0.7.0; config.VERSION = 0.7.0. Неизменённые файлы держат
+     прежние метки. Кот перерисован новой техникой: цельные живые
+     контуры, разная толщина линий, плавные переходы цвета и
+     светотень (без фильтров и размытий), сужающийся хвост с мягкими
+     кольцами, круглый кончик рога, улыбка с язычком; поза сидячая и
+     все опорные точки украшений прежние. В гардеробе кот
+     неподвижный с открытыми глазами (wrd-still), в игре и на титуле
+     живёт как раньше. Правило рога: шляпа/колпак/панама прячут рог
+     целиком, корона — частично (рог выходит сквозь убор); надетый
+     рог-украшение заменяет базовый рог и больше не перекрыт им.
+     Шахматная часть, глубины, бюджеты и пороги приёма не менялись.
      Порядок подключения не менялся. -->
-<script src="js/config.js?v=0.6.0"></script>
+<script src="js/config.js?v=0.7.0"></script>
 <script src="js/fenlog.js?v=0.5.0"></script>
 <script src="js/util.js?v=0.5.0"></script>
-<script src="js/characters.js?v=0.5.0"></script>
+<script src="js/characters.js?v=0.7.5"></script>
 <script src="js/save.js?v=0.6.0"></script>
 <script src="js/audio.js?v=0.5.0"></script>
 <script src="js/chess.js?v=0.6.1"></script>
@@ -97,7 +112,7 @@
 <script src="js/game.js?v=0.6.0"></script>
 <script src="js/modes.js?v=0.5.11"></script>
 <script src="js/rewards.js?v=0.6.0"></script>
-<script src="js/wardrobe.js?v=0.5.0"></script>
+<script src="js/wardrobe.js?v=0.7.0"></script>
 <script src="js/achievements.js?v=0.5.0"></script>
 <script src="js/bench.js?v=0.6.1"></script>
 <script src="js/screens.js?v=0.6.3"></script>
