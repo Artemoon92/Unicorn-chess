@@ -1,8 +1,16 @@
 /* ============================================================
-   wardrobe.js — герой и украшения (блок F, правка 0.4.5).
-   Исправлено: при надетом головном уборе (шляпа/колпак/корона/
-   панама) слой рога скрывается — кончик рога больше не торчит
-   сквозь убор. Остальное — как в 0.4.4.
+   wardrobe.js — герой и украшения. 0.7.0 (раунд 0.7).
+   • Гардероб: кот в спокойном настроении (открытые глаза) и с
+     пометкой wrd-still — неподвижный; само покачивание гасит
+     css/screens.css следующим файлом блока.
+   • Правило рога: шляпа/колпак/панама прячут рог ЦЕЛИКОМ
+     (базовый рог и слой рогов-украшений); корона и подобные
+     (диадема) прячут ЧАСТИЧНО — рог выходит сквозь убор,
+     убор лежит поверх основания рога.
+   • Починка: надетый рог-украшение больше не перекрыт базовым
+     рогом (базовый скрывается, когда надет рог-украшение).
+   Рисунки украшений, посадочные места, надевание и сетка —
+   без изменений (как в 0.5.0).
    ============================================================ */
 (function () {
   "use strict";
@@ -350,16 +358,24 @@
   }
   function toggle(id) { return wear(id, !isWorn(id)); }
 
-  /* 0.4.5: головной убор скрывает рог. */
+  /* 0.7.0: правило рога. Шляпа/колпак/панама прячут рог целиком
+     (базовый рог и слой рогов-украшений). Корона и подобные
+     прячут частично: рог остаётся, убор лежит поверх основания.
+     Надетый рог-украшение заменяет базовый рог (базовый скрыт). */
   function paint(hero) {
     var deco = U.save.state.deco;
-    var headWorn = !!deco.anchors.head;
+    var headId = deco.anchors.head;
+    var headItem = headId ? item(headId) : null;
+    var fullHide = !!(headItem &&
+      (headItem.family === "hat" || headItem.family === "cap" || headItem.family === "panama"));
+    var hornWorn = !!deco.anchors.horn;
+    if (hero.hornBase) hero.hornBase.style.display = (fullHide || hornWorn) ? "none" : "";
     CFG.DECO_LAYERS.forEach(function (name) {
       if (name === "body") return;
       var g = hero.layers[name];
       if (!g) return;
       g.textContent = "";
-      if (name === "horn" && headWorn) return;
+      if (name === "horn" && fullHide) return;
       if (CFG.ANCHORS.indexOf(name) >= 0) {
         var id = deco.anchors[name];
         if (id) g.appendChild(decoGroup(id, 0));
@@ -372,9 +388,11 @@
   }
 
   var mounted = [];
-  function mountHero(container, mood) {
+  /* still=true — неподвижный кот (гардероб): пометка wrd-still,
+     покачивание и взмахи гасит css/screens.css. */
+  function mountHero(container, mood, still) {
     var m = mood || "idle";
-    var wrap = E("div", { class: "wrd-hero", dataset: { mood: m } });
+    var wrap = E("div", { class: "wrd-hero" + (still ? " wrd-still" : ""), dataset: { mood: m } });
     var hero = heroSvg();
     wrap.appendChild(hero.svg);
     container.appendChild(wrap);
@@ -401,7 +419,7 @@
     container.textContent = "";
     var root = E("div", { class: "wrd" });
     var left = E("div", { class: "wrd-preview" });
-    var heroApi = mountHero(left, "joy");
+    var heroApi = mountHero(left, "idle", true);
     var grid = E("div", { class: "wrd-grid" });
     root.appendChild(left);
     root.appendChild(grid);
