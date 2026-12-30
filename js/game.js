@@ -1,14 +1,16 @@
 /* ============================================================
-   game.js — игровой цикл (блок F + блок G, 0.7.1).
+   game.js — игровой цикл (блок F + блок G, 0.7.2).
+   0.7.2 (подсказка светит все нужные фигуры): кольцо встаёт на
+   КАЖДУЮ ключевую фигуру тропы — развитие: все фигуры, которые
+   стоит вывести; охота: все безопасные добычи; щит: все наши
+   фигуры под боем; эксперт — по скрытой тропе. Доска 0.7.0
+   принимает список клеток. Без текста, повторное нажатие гасит,
+   счётчик — одно использование на задачу.
    0.7.1 (подсказка по тропам, без текста): кнопка «Подсказка»
-   больше НЕ рисует карту угроз по всей доске. Она ставит одно
-   мигающее кольцо на ключевую фигуру тропы: развитие — фигура,
-   которую стоит вывести; охота — слабая вражеская фигура;
-   щит — наша фигура под боем; эксперт — по скрытой тропе.
-   Повторное нажатие гасит кольцо. Счётчик «Подсказок» — одно
-   использование на задачу. Замок до первой ошибки и авто-кольцо
-   после двух ошибок — как раньше. Текстовых фраз подсказка не
-   добавляет (ребёнок ещё плохо читает).
+   больше НЕ рисует карту угроз по всей доске. Она ставит
+   мигающее кольцо на ключевую фигуру тропы. Повторное нажатие
+   гасит кольцо. Замок до первой ошибки и авто-кольцо после двух
+   ошибок — как раньше. Текстовых фраз подсказка не добавляет.
    0.6.0 (Э4): ответ огра в многоходовой задаче (nextStep) и
    наказание после ошибки (punishMove) считаются в воркере через
    pool.requestCalc — доска не замирает, на время счёта «Огр
@@ -201,26 +203,34 @@ function selectPiece(i) {
   say("Куда пойдёт фигура?");
 }
 
-/* ---------- Подсказка (0.7.1: по тропам, без текста) ----------
-   Одно мигающее кольцо на ключевую фигуру тропы. Карты угроз
-   по всей доске больше нет. Повторное нажатие гасит кольцо. */
-function hintSquare() {
+/* ---------- Подсказка (0.7.2: все нужные фигуры тропы) ----------
+   Кольцо на каждую ключевую фигуру: развитие — все к выводу,
+   охота — все безопасные добычи, щит — все висящие. Карты угроз
+   по всей доске нет. Повторное нажатие гасит кольца. */
+function uniq(list) {
+  var out = [];
+  list.forEach(function (x) { if (out.indexOf(x) < 0) out.push(x); });
+  return out;
+}
+function hintSquares() {
   var base = task.baseMode || task.mode;
   var good = task.good || [];
   if (base === "hunt") {
-    var cap = good.filter(function (m) { return m.capture; })[0];
-    if (cap) return cap.to;
-    return task.hint ? task.hint.square : -1;
+    var prey = uniq(good.filter(function (m) { return m.capture; })
+      .map(function (m) { return m.to; }));
+    if (prey.length) return prey;
+    return task.hint ? [task.hint.square] : [];
   }
   if (base === "shield") {
     if (U.gen && U.gen.hangingSquares) {
       var hang = U.gen.hangingSquares(task.pos, task.side);
-      if (hang && hang.length) return hang[0];
+      if (hang && hang.length) return hang.slice();
     }
-    return task.hint ? task.hint.piece : -1;
+    return task.hint ? [task.hint.piece] : [];
   }
-  if (good.length) return good[0].from;
-  return task.hint ? task.hint.piece : -1;
+  var from = uniq(good.map(function (m) { return m.from; }));
+  if (from.length) return from;
+  return task.hint ? [task.hint.piece] : [];
 }
 function kitty() {
   if (!kittyOpen || !task || phase === "anim" || phase === "reward" || phase === "load") return;
@@ -229,9 +239,9 @@ function kitty() {
     kittyShown = false;
     return;
   }
-  var sq = hintSquare();
-  if (sq == null || sq < 0) return;
-  board.mark({ hint: sq });
+  var sqs = hintSquares().filter(function (i) { return i >= 0; });
+  if (!sqs.length) return;
+  board.mark({ hint: sqs });
   kittyShown = true;
   if (!kitUsed) {
     kitUsed = true;
