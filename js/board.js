@@ -1,6 +1,11 @@
 /* ============================================================
    board.js — доска 8×8, спрайты, ввод. Чистый вид+ввод.
    Спрайты — классические силуэты стаунтона; конь — профиль.
+   0.7.0 (подсказка-кольцо списком): mark принимает o.hint как
+   одно число ИЛИ список клеток — мигающее кольцо встаёт на
+   каждую клетку списка (лишние/отрицательные индексы
+   отбрасываются). Одиночное число работает как раньше.
+   target прежний (одна клетка). Остальное без изменений.
    0.5.0 (чистка E, раунд 0.5): убран мёртвый «призрак хода»
    (ghost/ghostM/clearGhost) — его никто не вызывал. Перетаскивание
    фигуры (класс .ghosted в down/move/up) живое, не тронуто.
@@ -309,10 +314,18 @@ function mount(container, opts) {
         if (m[side] && m[side][i] && m[side][i].length) c.classList.add("kit-def");
       });
     },
+    /* 0.7.0: hint — одно число или список клеток; кольцо встаёт
+       на каждую клетку списка. target — по-прежнему одна клетка. */
     mark: function (o) {
       cells.forEach(function (c) { c.classList.remove("target", "hint"); });
-      if (o && o.target >= 0) cells[o.target].classList.add("target");
-      if (o && o.hint >= 0) cells[o.hint].classList.add("hint");
+      if (!o) return;
+      if (o.target >= 0) cells[o.target].classList.add("target");
+      var h = o.hint;
+      if (h == null) return;
+      var list = Array.isArray(h) ? h : [h];
+      list.forEach(function (i) {
+        if (i >= 0 && i < cells.length) cells[i].classList.add("hint");
+      });
     },
     setInteractive: function (b) { interactive = !!b; },
     /* Блок F: переворот. Визуальный порядок обратный, индексы прежние. */
