@@ -1,8 +1,18 @@
 /* ============================================================
-   save.js — хранение прогресса (блок F, 0.6.0). localStorage + фолбэк
+   save.js — хранение прогресса (блок F, 0.8.0). localStorage + фолбэк
    в память, схема, дефолты, отложенная запись, сброс.
    Ссылка U.save.state стабильна: load/reset не заменяют объект.
    Мутации только через U.save.update(fn).
+   0.8.0 (раунд 0.8, блок H — рейтинг и звания): SAVE_SCHEMA = 4,
+   слом сейвов разрешён владельцем: чужая схема → дефолты,
+   переносится только звук. Добавлено поле rating — число на
+   каждую базовую тропу из CFG.RATING_MODES (develop/hunt/shield),
+   старт CFG.RATING_START, пол CFG.RATING_FLOOR (100). Эксперт
+   своего рейтинга не хранит: очки и штраф идут в выпавшую
+   тропу. Общий рейтинг (среднее трёх) и звание НЕ хранятся —
+   вычисляются из rating. Начисление/штраф и подбор уровня —
+   в game.js. sanitizeProgress чистит rating: целые числа
+   не ниже пола.
    0.6.0 (дочистка принцесс): убрано поле princesses из дефолтов —
    принцессы удалены из игры. Слияние только по известным ключам,
    поэтому старые сейвы теряют princesses при чтении/записи.
@@ -43,6 +53,13 @@
     return { level: 1, solved: 0, blunders: 0 };
   }
 
+  /* Рейтинг базовых троп (0.8): эксперт сюда не входит. */
+  function ratingDefaults() {
+    var r = {};
+    CFG.RATING_MODES.forEach(function (id) { r[id] = CFG.RATING_START; });
+    return r;
+  }
+
   function achDefaults() {
     var progress = {}, tiers = {};
     Object.keys(CFG.ACH_GOALS).forEach(function (k) {
@@ -81,6 +98,7 @@
       trail: 0,
       currentMode: CFG.MODE_IDS[0],
       modes: modes,
+      rating: ratingDefaults(),
       streaks: {
         clean: 0,
         noHint: 0,
@@ -177,6 +195,12 @@
       m.level = Math.max(1, Math.min(CFG.LEVELS_PER_MODE, Math.floor(m.level)));
       if (typeof m.solved !== "number" || !isFinite(m.solved) || m.solved < 0) m.solved = 0;
       if (typeof m.blunders !== "number" || !isFinite(m.blunders) || m.blunders < 0) m.blunders = 0;
+    });
+    if (!isPlain(state.rating)) state.rating = ratingDefaults();
+    CFG.RATING_MODES.forEach(function (id) {
+      var v = state.rating[id];
+      if (typeof v !== "number" || !isFinite(v)) v = CFG.RATING_START;
+      state.rating[id] = Math.max(CFG.RATING_FLOOR, Math.floor(v));
     });
     if (CFG.MODE_IDS.indexOf(state.currentMode) < 0) state.currentMode = CFG.MODE_IDS[0];
   }
