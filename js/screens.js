@@ -1,5 +1,16 @@
 /* ============================================================
-   screens.js — оболочка и экраны (блок F + блок G, 0.6.3).
+   screens.js — оболочка и экраны (блок F + блок G + блок H, 0.8.0).
+   0.8.0 (раунд 0.8, блок H — рейтинг и звания): в шапке новый чип
+   «иконка звания + число общего рейтинга» (перед звёздами), на
+   титуле крупный значок с числом и полным названием звания, в
+   «Родителям» — панель рейтинга: общий, звание, рейтинг и
+   подобранный уровень каждой тропы, рейтинг текущей задачи,
+   таблица наград/штрафов по уровням и лестница званий. Общий
+   рейтинг = среднее трёх базовых троп (эксперт своего не имеет).
+   Звание считается от текущего числа и может понизиться.
+   Карточка эксперта в меню троп больше не показывает свой
+   устаревший уровень: уровень берётся из выпавшей тропы, старт
+   задачи идёт без явного уровня (его подбирает рейтинг).
    0.6.3 (визуал, карта сеткой + без принцесс): карта замков —
    адаптивная сетка карточек в несколько рядов (без горизонтальной
    прокрутки и без налезания на соседние регионы); карточка =
@@ -30,6 +41,7 @@ var CASTLE_STYLES = {
   candy:    { wall: "#FFFDF7", roof: "#EFA93B" }
 };
 var app = null, screenEl = null, hudStars = null, hudStarEls = {}, navBtns = {};
+var hudRating = null, hudRatingIcon = null, hudRatingNum = null, hudRatingShort = null;
 var currentId = null, currentApi = null;
 var gameHost = null, gameMounted = false, gameT0 = 0;
 var gameHeroApi = null;
@@ -40,6 +52,73 @@ var mapClipSeq = 0;
 function totalStars() {
   var s = U.save.state.stars || {};
   return (s.red || 0) + (s.blue || 0) + (s.green || 0);
+}
+
+/* ---------- Рейтинг мастерства (блок H, 0.8) ----------
+   Общий = среднее трёх базовых троп. Звание — от текущего числа,
+   без поблажек: просел рейтинг — звание ниже. Ничего не запирает. */
+function ratingOf(id) {
+  var r = U.save.state.rating || {};
+  var v = r[id];
+  return (typeof v === "number" && isFinite(v)) ? v : CFG.RATING_START;
+}
+function ratingOverall() {
+  var sum = 0;
+  CFG.RATING_MODES.forEach(function (id) { sum += ratingOf(id); });
+  return Math.round(sum / CFG.RATING_MODES.length);
+}
+function ratingTitle(r) {
+  var list = CFG.RATING_TITLES, t = list[0];
+  for (var i = 0; i < list.length; i++) if (r >= list[i].at) t = list[i];
+  return t;
+}
+function ratingNext(r) {
+  var list = CFG.RATING_TITLES;
+  for (var i = 0; i < list.length; i++) if (r < list[i].at) return list[i];
+  return null;
+}
+/* Значок звания: пешка/конь с цифрой разряда, звезда, корона,
+   корона со звездой, единорог. Стиль как у прочих значков. */
+function ratingIconSvg(t, big) {
+  var s = S("svg", {
+    class: "scr-rating-svg" + (big ? " scr-rating-big" : ""),
+    viewBox: "0 0 40 40", "aria-hidden": "true"
+  });
+  var g = S("g");
+  s.appendChild(g);
+  function a(tag, at) { g.appendChild(S(tag, at)); }
+  var icon = t.icon;
+  if (icon === "pawn") {
+    g.setAttribute("transform", "translate(-2,-1) scale(0.9)");
+    a("circle", { cx: 20, cy: 13, r: 6, fill: CREAM, stroke: INK, "stroke-width": 2.5 });
+    a("path", { d: "M14,20 C14,26 11,29 9,32 L31,32 C29,29 26,26 26,20 Z", fill: CREAM, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
+    a("rect", { x: 7, y: 32, width: 26, height: 5, rx: 2, fill: LAV, stroke: INK, "stroke-width": 2.5 });
+  } else if (icon === "knight") {
+    g.setAttribute("transform", "translate(-2,-1) scale(0.9)");
+    a("path", { d: "M13,33 C13,24 15,20 19,17 L17,12 L22,13 L26,9 C31,13 32,20 31,26 C30,30 28,32 28,33 Z", fill: CREAM, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
+    a("circle", { cx: 25, cy: 17, r: 1.6, fill: INK });
+    a("rect", { x: 9, y: 33, width: 24, height: 4, rx: 2, fill: LAV, stroke: INK, "stroke-width": 2.5 });
+  } else if (icon === "star") {
+    a("path", { d: "M20,5 L25,16 L37,17 L28,25 L31,36 L20,30 L9,36 L12,25 L3,17 L15,16 Z", fill: GOLD, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
+  } else if (icon === "crown" || icon === "crownstar") {
+    a("path", { d: "M6,30 L9,15 L15,22 L20,11 L25,22 L31,15 L34,30 Z", fill: GOLD, stroke: INK, "stroke-width": 2.5, "stroke-linejoin": "round" });
+    a("rect", { x: 6, y: 30, width: 28, height: 6, rx: 2, fill: LAV, stroke: INK, "stroke-width": 2.5 });
+    if (icon === "crownstar") {
+      a("path", { d: "M20,1 L22,5 L26,6 L23,9 L24,13 L20,11 L16,13 L17,9 L14,6 L18,5 Z", fill: TURQ, stroke: INK, "stroke-width": 1.8, "stroke-linejoin": "round" });
+    }
+  } else {
+    g.appendChild(catGlyph(20, 26, 11));
+  }
+  if (t.num) {
+    s.appendChild(S("circle", { cx: 32, cy: 32, r: 7.5, fill: LAVD, stroke: INK, "stroke-width": 2 }));
+    var tx = S("text", {
+      x: 32, y: 36, "text-anchor": "middle",
+      "font-size": "11", "font-weight": "700", fill: CREAM
+    });
+    tx.textContent = String(t.num);
+    s.appendChild(tx);
+  }
+  return s;
 }
 
 /* ---------- Декоративная сцена (страховка) ---------- */
@@ -219,6 +298,18 @@ function updateHud() {
   if (hudStarEls.red) hudStarEls.red.textContent = st.red || 0;
   if (hudStarEls.blue) hudStarEls.blue.textContent = st.blue || 0;
   if (hudStarEls.green) hudStarEls.green.textContent = st.green || 0;
+  if (hudRating) {
+    var r = ratingOverall(), t = ratingTitle(r);
+    hudRatingNum.textContent = String(r);
+    if (hudRating.dataset.title !== t.id) {
+      hudRating.dataset.title = t.id;
+      hudRatingIcon.textContent = "";
+      hudRatingIcon.appendChild(ratingIconSvg(t, false));
+      hudRatingShort.textContent = t.short;
+      hudRating.title = t.name + " · рейтинг " + r;
+      hudRating.setAttribute("aria-label", "Рейтинг " + r + ", звание " + t.name);
+    }
+  }
   if (navBtns.achievements && U.achievements) {
     navBtns.achievements.textContent = "Награды · " + U.achievements.earned() + "/" + U.achievements.total;
   }
@@ -255,6 +346,15 @@ function buildShell() {
   ctxSlot = E("div", { class: "scr-bar-ctx" });
   statusSlot = E("div", { class: "scr-bar-status" });
   var starsSlot = E("div", { class: "scr-bar-stars" });
+  /* 0.8: чип рейтинга — иконка звания + число, слева от звёзд. */
+  hudRating = E("span", { class: "scr-rating-chip" });
+  hudRatingIcon = E("span", { class: "scr-rating-icon" });
+  hudRatingNum = E("span", { class: "scr-rating-num", text: String(CFG.RATING_START) });
+  hudRatingShort = E("span", { class: "scr-rating-short", text: "" });
+  hudRating.appendChild(hudRatingIcon);
+  hudRating.appendChild(hudRatingNum);
+  hudRating.appendChild(hudRatingShort);
+  starsSlot.appendChild(hudRating);
   hudStars = E("div", { class: "scr-stars-hud" });
   ["red", "blue", "green"].forEach(function (color) {
     var chip = E("span", { class: "scr-star-chip", dataset: { color: color }, text: "0" });
@@ -283,6 +383,15 @@ function scrTitle() {
   w.appendChild(heroBox);
   w.appendChild(E("h1", { text: "Единорого-коты спасают принцессу" }));
   w.appendChild(E("p", { class: "scr-lead", text: "Проверь доску — и шаг за шагом к сундуку!" }));
+  /* 0.8: крупный значок звания с числом и названием. */
+  var r = ratingOverall(), t = ratingTitle(r);
+  var badge = E("div", { class: "scr-title-rating" });
+  badge.appendChild(ratingIconSvg(t, true));
+  var col = E("div", { class: "scr-title-rating-text" });
+  col.appendChild(E("div", { class: "scr-title-rating-num", text: String(r) }));
+  col.appendChild(E("div", { class: "scr-title-rating-name", text: t.name }));
+  badge.appendChild(col);
+  w.appendChild(badge);
   var row = E("div", { class: "scr-row" });
   var play = E("button", { class: "btn big go", type: "button", text: "Играть" });
   on(play, "click", function () { U.audio.play("click"); show("modes"); });
@@ -304,8 +413,11 @@ function scrModes() {
     card.appendChild(E("div", { class: "scr-mode-title", text: m.title }));
     card.appendChild(E("div", { class: "scr-mode-kid", text: m.kid }));
     var meta;
-    if (open) {
-      meta = "уровень " + md.level + " · решено " + md.solved;
+    if (open && m.id === "expert") {
+      /* 0.8: своего уровня у эксперта нет — берётся из выпавшей тропы. */
+      meta = "уровень по выпавшей тропе · решено " + md.solved;
+    } else if (open) {
+      meta = "уровень " + md.level + " · решено " + md.solved + " · рейтинг " + ratingOf(m.id);
     } else if (m.unlock && m.unlock.castle != null) {
       meta = "нужно: спасти первый замок";
     } else {
@@ -317,11 +429,11 @@ function scrModes() {
     on(card, "click", function () {
       if (!U.modes.isUnlocked(m.id, U.save.state)) { U.audio.play("hint"); return; }
       U.audio.play("click");
-      var fresh = U.save.state.modes[m.id];
       var hadTask = !!U.game.state().task;
       U.save.update(function (s) { s.currentMode = m.id; });
       show("game");
-      if (hadTask) U.game.start(m.id, fresh.level, null);
+      /* 0.8: уровень не передаём — его подбирает рейтинг тропы. */
+      if (hadTask) U.game.start(m.id, null, null);
     });
     grid.appendChild(card);
   });
@@ -337,7 +449,6 @@ function scrModes() {
     tick.style.left = (i / CFG.TRAIL_LENGTH * 100) + "%";
     track.appendChild(tick);
   }
-  trail.appendChild(track);
   trail.appendChild(E("span", { class: "scr-trail-label", text: "до сундука " + left + " " + util.plural(left, "шаг", "шага", "шагов") }));
   w.appendChild(trail);
   return { el: w };
@@ -388,6 +499,67 @@ function scrCastle() {
     updateHud();
   }
   return { el: w };
+}
+
+/* ---------- Панель рейтинга для родителей (блок H, 0.8) ---------- */
+function ratingBlock() {
+  var st = U.save.state;
+  var r = ratingOverall(), t = ratingTitle(r), nx = ratingNext(r);
+  var box = E("div", { class: "scr-perf scr-rt" });
+  box.appendChild(E("h3", { text: "Рейтинг мастерства" }));
+  box.appendChild(E("p", { class: "scr-note", text: "Свой рейтинг у каждой тропы, общий — среднее трёх. Очки только за решение с первой или второй попытки без подсказки: первая попытка — полная награда по уровню, вторая — три четверти. После подсказки и после второй ошибки очков нет. Штраф один раз за задачу — за второй зевок, если подсказка не взята; чем выше уровень, тем меньше штраф. Ниже " + CFG.RATING_FLOOR + " рейтинг не падает. Эксперт своего рейтинга не имеет: он даёт очки выпавшей тропе с множителем " + CFG.RATING_EXPERT_TRY1 + " с первой попытки и " + CFG.RATING_EXPERT_TRY2 + " со второй. Уровень задачи подбирается по рейтингу тропы. Рейтинг ничего не запирает: звёзды, сундуки, замки и эксперт живут как раньше." }));
+  var grid = E("div", { class: "scr-stats" });
+  function cell(val, label) {
+    var c = E("div", { class: "scr-stat" });
+    c.appendChild(E("b", { text: String(val) }));
+    c.appendChild(E("span", { text: label }));
+    grid.appendChild(c);
+  }
+  cell(r, "Общий рейтинг");
+  cell(t.short, "Звание");
+  CFG.RATING_MODES.forEach(function (id) {
+    cell(ratingOf(id), U.modes.get(id).kid + " · уровень " + st.modes[id].level);
+  });
+  box.appendChild(grid);
+  box.appendChild(E("p", { class: "scr-note", text: nx
+    ? "До звания «" + nx.name + "» осталось " + (nx.at - r) + " " + util.plural(nx.at - r, "очко", "очка", "очков") + "."
+    : "Высшее звание получено." }));
+  var task = (U.game && U.game.state) ? U.game.state().task : null;
+  if (task) {
+    var lv = util.clamp(task.level, 1, CFG.LEVELS_PER_MODE);
+    box.appendChild(E("p", { class: "scr-note", text: "Текущая задача: " + U.modes.get(task.baseMode || task.mode).kid +
+      ", уровень " + lv + ", скрытый рейтинг задачи " + CFG.RATING_TASK_LADDER[lv - 1] +
+      ", награда с первой попытки " + CFG.RATING_REWARD[lv - 1] + ", штраф " + CFG.RATING_PENALTY[lv - 1] + "." }));
+  }
+  var tbl = E("table", { class: "scr-rt-table" });
+  var thead = E("thead");
+  var htr = E("tr");
+  ["Уровень", "Рейтинг задачи", "Награда с 1-й", "Со 2-й", "Штраф"].forEach(function (h) {
+    htr.appendChild(E("th", { text: h }));
+  });
+  thead.appendChild(htr);
+  tbl.appendChild(thead);
+  var tbody = E("tbody");
+  for (var lv = 1; lv <= CFG.LEVELS_PER_MODE; lv++) {
+    var tr = E("tr");
+    var gain = CFG.RATING_REWARD[lv - 1];
+    [String(lv), String(CFG.RATING_TASK_LADDER[lv - 1]), "+" + gain,
+     "+" + Math.round(gain * CFG.RATING_TRY2), "−" + CFG.RATING_PENALTY[lv - 1]].forEach(function (v) {
+      tr.appendChild(E("td", { text: v }));
+    });
+    tbody.appendChild(tr);
+  }
+  tbl.appendChild(tbody);
+  box.appendChild(tbl);
+  box.appendChild(E("div", { class: "scr-perf-label", text: "Звания и пороги" }));
+  CFG.RATING_TITLES.forEach(function (ti) {
+    var row = E("div", { class: "scr-perf-row scr-rt-titlerow" + (ti.id === t.id ? " scr-rt-now" : "") });
+    row.appendChild(ratingIconSvg(ti, false));
+    row.appendChild(E("span", { class: "scr-rt-name", text: ti.name }));
+    row.appendChild(E("span", { class: "scr-rt-at", text: "от " + ti.at }));
+    box.appendChild(row);
+  });
+  return box;
 }
 
 /* ---------- Панель производительности (блок G) ---------- */
@@ -467,6 +639,7 @@ function scrParents() {
     tbl.appendChild(cell);
   });
   w.appendChild(tbl);
+  w.appendChild(ratingBlock());
   w.appendChild(E("h3", { text: "Что тренирует каждая тропа" }));
   U.modes.list.forEach(function (m) {
     w.appendChild(E("p", { class: "scr-note", text: m.title + ". " + m.goal + " " + U.modes.ogreGoal(m.id) }));
@@ -527,7 +700,8 @@ function show(id) {
     gameT0 = util.now();
     var st = U.save.state;
     if (!U.game.state().task) {
-      U.game.start(st.currentMode, st.modes[st.currentMode].level, null);
+      /* 0.8: уровень не передаём — его подбирает рейтинг тропы. */
+      U.game.start(st.currentMode, null, null);
     }
   } else {
     var made;
