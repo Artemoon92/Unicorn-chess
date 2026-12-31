@@ -1,5 +1,30 @@
 /* ============================================================
-   pool.js — пул воркеров и очередь задач (блок G, 0.6.3).
+   pool.js — пул воркеров и очередь задач (блок G + блок H, 0.8.0).
+   0.8.0 (починки по разбору, шесть пунктов):
+   1) Смена числа потоков больше НЕ теряет запросы: незавершённые
+      собираются до сноса пула и передаются новым воркерам (или
+      считаются синхронно, если воркеров нет). Раньше очередь и
+      текущие запросы просто выбрасывались, обещания не разрешались
+      никогда — игра навсегда оставалась на «Готовлю задачу…» или
+      с неактивной доской. Заготовки про запас отменяются.
+   2) Приоритет: ответ огра / наказание (calc) идут раньше обычных
+      задач, обычные — раньше заготовок про запас. Раньше всё стояло
+      в одной очереди по порядку прихода, и на одном потоке «Огр
+      думает…» ждал пересчёта заготовок. Начатый расчёт не
+      прерывается — ждать придётся максимум один расчёт, не очередь.
+   3) Поколение (epoch): clearQueue и пересборка поднимают номер,
+      результаты заготовок прежнего поколения в очередь НЕ попадают
+      (раньше очистка не отменяла начатое и очередь загрязнялась,
+      в том числе в замере «на холодном кэше»).
+   4) Признак изменения журнала — дешёвый (число записей + первая
+      запись) вместо склейки строки из всех 500 расстановок на
+      каждом запросе. Порядок записей воркеру не важен, важен состав.
+   5) Упавший воркер в простое восстанавливается (раньше пул тихо
+      усыхал, а после падения всех игра до конца сеанса считала в
+      главном потоке и замирала на каждом ходу).
+   6) Выдача готовой задачи перепроверяет журнал: позиция, которую
+      ребёнок уже видел, отбрасывается, берётся следующая.
+   Глубины, бюджеты, пороги приёма и генератор не менялись.
    0.6.3 (доводка оптимизации): глубокая спекулятивная очередь —
    prefetch греет и следующий уровень (обе стороны), чтобы
    повышение уровня и следующая задача брались из очереди без
@@ -36,6 +61,9 @@ var readyQueue = [];
 var inflight = {};
 var seq = 0;
 var workersAvailable = false;
+/* 0.8: номер поколения очереди. Растёт при очистке и пересборке;
+   результаты заготовок старого поколения не кладём в очередь. */
+var epoch = 0;
 
 function loadConf() {
   try {
@@ -63,6 +91,16 @@ function desiredCount() {
 function usedList() {
   return (U.fenlog && U.fenlog.all) ? U.fenlog.all() : [];
 }
+/* 0.8: дешёвый признак «журнал изменился». Состав меняется только
+   при добавлении новой записи (число растёт, а на лимите сдвигается
+   первая запись) или при очистке. Повторное добавление уже бывшей
+   записи состав не меняет — воркеру его слать не нужно. */
+function usedSig() {
+  if (U.fenlog && U.fenlog.size && U.fenlog.oldest) {
+    return U.fenlog.size() + ":" + (U.fenlog.oldest() || "-");
+  }
+  return usedList().join("|");
+}
 function syncMake(mode, level, seed, side) {
   return U.gen.makeTask(mode, level, seed, side);
 }
@@ -83,6 +121,12 @@ function countKey(mode, level, side) {
   }
   return n;
 }
+/* 0.8: уже показанная позиция не должна прийти из очереди. */
+function isUsed(t) {
+  if (!t || !t.pos) return false;
+  if (!U.fenlog || !U.fenlog.has || !U.chess || !U.chess.toFen) return false;
+  return U.fenlog.has(U.chess.toFen(t.pos));
+}
 
 /* ---------- Воркеры ---------- */
 function spawn() {
@@ -102,6 +146,7 @@ function spawn() {
       rec.current = null; rec.busy = false;
       if (m.type === "calc") req.cb(m.result);
       else if (m.task) req.cb(m.task);
+      else if (req.spec) req.cb(null);
       else req.cb(syncRun(req));
       drain();
     }
@@ -113,23 +158,36 @@ function spawn() {
       rec.current = null; rec.busy = false;
       req.cb(syncRun(req));
     }
+    rec.current = null; rec.busy = false;
     try { rec.w.terminate(); } catch (e) {}
     var i = workers.indexOf(rec);
     if (i >= 0) workers.splice(i, 1);
+    /* 0.8: упавший поток заменяем, иначе пул тихо усыхает. */
+    if (workers.length < desiredCount()) {
+      var nr = spawn();
+      if (nr) workers.push(nr);
+    }
     workersAvailable = workers.length > 0;
     drain();
   };
   return rec;
 }
 function rebuild() {
+  /* 0.8: собираем незавершённые запросы ДО сноса пула. Обычные
+     запросы (задача для игры, ответ огра) обязаны получить ответ;
+     заготовки про запас отменяем. */
+  var pending = waitQueue.slice();
   workers.forEach(function (r) {
-    clearTimeout(r.timer);
+    clearTimeout(r.timer); r.timer = 0;
+    if (r.current) pending.push(r.current);
+    r.current = null; r.busy = false;
     try { r.w.terminate(); } catch (e) {}
   });
   workers = [];
   waitQueue = [];
   readyQueue = [];
   inflight = {};
+  epoch++;
   var n = desiredCount();
   workersAvailable = true;
   for (var i = 0; i < n; i++) {
@@ -137,6 +195,14 @@ function rebuild() {
     if (!r) { workersAvailable = false; break; }
     workers.push(r);
   }
+  pending.forEach(function (req) {
+    if (req.spec) { req.cb(null); return; }
+    req.epoch = epoch;
+    req.tries = 0;
+    if (!workersAvailable || !workers.length) { req.cb(syncRun(req)); return; }
+    waitQueue.push(req);
+  });
+  drain();
 }
 function idleWorker() {
   for (var i = 0; i < workers.length; i++) if (!workers[i].busy) return workers[i];
@@ -158,7 +224,9 @@ function dispatch(rec, req) {
     var nr = spawn();
     if (nr) workers.push(nr);
     workersAvailable = workers.length > 0;
-    if (req.tries >= 2 || !workersAvailable) {
+    if (req.spec && req.epoch !== epoch) {
+      req.cb(null);
+    } else if (req.tries >= 2 || !workersAvailable) {
       req.cb(syncRun(req));
     } else {
       waitQueue.unshift(req);
@@ -175,9 +243,9 @@ function dispatch(rec, req) {
     } else {
       msg = { type: "gen", id: req.id, mode: req.mode, level: req.level, seed: req.seed, side: req.side };
     }
-    var ul = usedList();
-    var sig = ul.join("|");
-    if (rec.usedSig !== sig) { msg.used = ul; rec.usedSig = sig; }
+    /* 0.8: список журнала копируем только когда он изменился. */
+    var sig = usedSig();
+    if (rec.usedSig !== sig) { msg.used = usedList(); rec.usedSig = sig; }
     rec.w.postMessage(msg);
   } catch (e) {
     clearTimeout(rec.timer); rec.timer = 0;
@@ -185,22 +253,39 @@ function dispatch(rec, req) {
     req.cb(syncRun(req));
   }
 }
+/* 0.8: очередь с приоритетом — ответ огра раньше задачи, задача
+   раньше заготовки. Внутри одного приоритета — порядок прихода. */
+function reqRank(req) { return req.kind === "calc" ? 0 : (req.spec ? 2 : 1); }
+function nextReq() {
+  var best = -1, bestRank = 3;
+  for (var i = 0; i < waitQueue.length; i++) {
+    var r = reqRank(waitQueue[i]);
+    if (r < bestRank) { bestRank = r; best = i; if (r === 0) break; }
+  }
+  if (best < 0) return null;
+  return waitQueue.splice(best, 1)[0];
+}
 function drain() {
   while (waitQueue.length) {
     var rec = idleWorker();
     if (!rec) break;
-    dispatch(rec, waitQueue.shift());
+    var req = nextReq();
+    if (!req) break;
+    dispatch(rec, req);
   }
 }
 
 /* ---------- Запросы и очередь ---------- */
-function request(mode, level, seed, side) {
+function request(mode, level, seed, side, spec) {
   return new Promise(function (resolve) {
     if (!workersAvailable || !workers.length) {
       resolve(syncMake(mode, level, seed, side));
       return;
     }
-    var req = { id: ++seq, kind: "gen", mode: mode, level: level, seed: seed, side: side, cb: resolve };
+    var req = {
+      id: ++seq, kind: "gen", mode: mode, level: level, seed: seed, side: side,
+      cb: resolve, epoch: epoch, spec: !!spec
+    };
     var rec = idleWorker();
     if (rec) dispatch(rec, req);
     else waitQueue.push(req);
@@ -208,7 +293,7 @@ function request(mode, level, seed, side) {
 }
 function requestCalc(op, payload) {
   return new Promise(function (resolve) {
-    var req = { id: ++seq, kind: "calc", op: op, pos: payload.pos, cb: resolve };
+    var req = { id: ++seq, kind: "calc", op: op, pos: payload.pos, cb: resolve, epoch: epoch };
     if (op === "nextStep") {
       req.mode = payload.mode; req.side = payload.side; req.level = payload.level; req.move = payload.move;
     }
@@ -224,11 +309,12 @@ function requestCalc(op, payload) {
 function take(mode, level, side) {
   for (var i = 0; i < readyQueue.length; i++) {
     var q = readyQueue[i];
-    if (q.mode === mode && q.level === level && q.side === side) {
-      readyQueue.splice(i, 1);
-      prefetch(mode, level, side);
-      return q.task;
-    }
+    if (q.mode !== mode || q.level !== level || q.side !== side) continue;
+    /* 0.8: заготовка могла устареть — позицию уже показывали. */
+    if (isUsed(q.task)) { readyQueue.splice(i, 1); i--; continue; }
+    readyQueue.splice(i, 1);
+    prefetch(mode, level, side);
+    return q.task;
   }
   return null;
 }
@@ -236,11 +322,14 @@ function take(mode, level, side) {
 function fillKey(mode, level, side) {
   if (!conf.pregen || conf.queue <= 0) return;
   var k = key(mode, level, side);
+  var myEpoch = epoch;
   while (countKey(mode, level, side) + (inflight[k] || 0) < conf.queue) {
     inflight[k] = (inflight[k] || 0) + 1;
-    request(mode, level, util.randSeed(), side).then(function (t) {
+    request(mode, level, util.randSeed(), side, true).then(function (t) {
+      /* 0.8: результат прежнего поколения в очередь не кладём. */
+      if (myEpoch !== epoch) return;
       inflight[k] = Math.max(0, (inflight[k] || 0) - 1);
-      readyQueue.push({ mode: mode, level: level, side: side, task: t });
+      if (t) readyQueue.push({ mode: mode, level: level, side: side, task: t });
     });
   }
 }
@@ -255,6 +344,7 @@ function prefetch(mode, level, side) {
   }
 }
 function clearQueue() {
+  epoch++;
   readyQueue = [];
   inflight = {};
 }
