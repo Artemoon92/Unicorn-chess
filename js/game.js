@@ -1,5 +1,19 @@
 /* ============================================================
-   game.js — игровой цикл (блок F + блок G + блок H, 0.8.0).
+   game.js — игровой цикл (блок F + блок G + блок H, 0.8.1).
+   0.8.1 (починки по разбору): 1) ПОКАЗ ОТВЕТА ОГРА — раньше
+   итоговая позиция (уже после ответа) подставлялась в задачу и
+   рисовалась ДО показа, а фигура для показа бралась из клетки,
+   с которой огр ушёл (там пусто) → доска падала и задача вставала
+   намертво. Теперь: доска показывает позицию ДО ответа, фигура
+   берётся оттуда, ответ проигрывается, и только потом рисуется
+   итоговая позиция и возвращается управление. 2) Подсказка щита:
+   gen.hangingSquares ждёт ТРИ довода (позиция, карта атак,
+   сторона), передавалось два → список висящих был всегда пуст и
+   кольцо вставало на запасную фигуру. Передана карта атак.
+   3) «Первая добыча!» говорится только в охоте; в развитии и
+   щите — «Верно!». 4) Текст наказания выбирается по факту:
+   «Огр съел фигуру с …» только при взятии, иначе честный текст
+   про тихий ход. Приём, перебор и рейтинг не менялись.
    0.8.0 (раунд 0.8, блок H — рейтинг и звания): очки и штраф по
    рейтингу тропы (CFG.RATING_*). Награда только за решение с
    1-й/2-й попытки без подсказки (вторая ×0.75; эксперт ×1.5/×1.0,
@@ -238,7 +252,8 @@ function hintSquares() {
   }
   if (base === "shield") {
     if (U.gen && U.gen.hangingSquares) {
-      var hang = U.gen.hangingSquares(task.pos, task.side);
+      /* 0.8.1: три довода — позиция, карта атак, сторона. */
+      var hang = U.gen.hangingSquares(task.pos, task.map || map, task.side);
       if (hang && hang.length) return hang.slice();
     }
     return task.hint ? [task.hint.piece] : [];
@@ -391,14 +406,16 @@ function solved(e, m) {
   if (U.achievements) U.achievements.track();
   if (mid) {
     var mySeq = startSeq;
-    say("Первая добыча! Огр думает…");
+    /* 0.8.1: «добыча» только в охоте, иначе нейтральное «Верно!». */
+    var firstWord = (task.baseMode === "hunt") ? "Первая добыча!" : "Верно!";
+    say(firstWord + " Огр думает…");
     calcNextStep(task.pos, task.baseMode, task.side, task.level, m).then(function (st) {
       if (mySeq !== startSeq) return;
       if (st) {
         mood("joy", true);
         U.audio.play("sparkle");
-        say("Первая добыча! Огр отвечает…");
-        later(function () { advanceStep(st); }, 900);
+        say(firstWord + " Огр отвечает…");
+        later(function () { advanceStep(st, e.pos); }, 900);
       } else {
         finishSolved(e);
       }
@@ -408,20 +425,30 @@ function solved(e, m) {
   finishSolved(e);
 }
 
-function advanceStep(st) {
+/* ---------- Продолжение задачи (0.8.1: честный показ ответа) ----------
+   st.pos — позиция ПОСЛЕ ответа огра, afterPos — позиция ДО ответа
+   (её сейчас показывает доска). Фигуру для показа берём из afterPos:
+   в st.pos клетка ответа уже пуста. Порядок: показать «до», проиграть
+   ответ, показать итог, вернуть управление. */
+function advanceStep(st, afterPos) {
   task.stepIndex++;
+  var before = afterPos || task.pos;
+  var replyPiece = st.reply ? before.b[st.reply.from] : null;
   task.pos = st.pos; task.good = st.good; task.traps = st.traps;
   task.map = st.map; task.scores = st.scores; task.best = st.best;
   task.hint = st.good[0] ? { piece: st.good[0].from, square: st.good[0].to } : null;
   map = C.attackMap(task.pos);
   if (U.fenlog) U.fenlog.add(C.toFen(task.pos));
-  resetRitual();
-  if (st.reply) {
+  if (st.reply && replyPiece) {
     phase = "anim";
     board.setInteractive(false);
     syncNext();
+    selected = -1; kittyShown = false;
+    board.render(before);
+    board.last(null);
+    board.setMoves([]); board.select(-1); board.mark({});
+    board.clearLines(); board.threats(null);
     board.lines(st.reply.to, [st.reply.from], []);
-    var replyPiece = st.pos.b[st.reply.from];
     board.animate(st.reply, replyPiece, st.reply.capture, {
       impact: function () {
         if (st.reply.capture) U.fx.sparks.apply(null, cellCenter(st.reply.to));
@@ -429,15 +456,17 @@ function advanceStep(st) {
       done: function () {
         board.render(st.pos);
         board.last({ from: st.reply.from, to: st.reply.to });
+        board.clearLines();
         phase = "idle";
         board.setInteractive(true);
-        syncNext();
+        syncHint(); syncNext();
         U.audio.play("back");
         mood("idle");
         say("Огр ответил. Продолжай!");
       }
     });
   } else {
+    resetRitual();
     U.audio.play("back");
     mood("idle");
     say("Огр ответил. Продолжай!");
@@ -482,7 +511,10 @@ function blunder(e, m) {
     if (mySeq !== startSeq) return;
     if (pm) {
       board.lines(pm.to, [pm.from], []);
-      say("Огр съел фигуру с " + C.sqName(pm.from) + ". Посмотри, почему так вышло.");
+      /* 0.8.1: «съел» только при взятии, иначе честный тихий ход. */
+      say(pm.capture
+        ? "Огр съел фигуру с " + C.sqName(pm.from) + ". Посмотри, почему так вышло."
+        : "Огр пошёл с " + C.sqName(pm.from) + " на " + C.sqName(pm.to) + ". Посмотри, чем это грозит.");
       later(function () {
         var punishPos = C.applyMove(e.pos, pm);
         var ogrePiece = e.pos.b[pm.from];
