@@ -1,5 +1,18 @@
 /* ============================================================
-   game.js — игровой цикл (блок F + блок G, 0.7.2).
+   game.js — игровой цикл (блок F + блок G + блок H, 0.8.0).
+   0.8.0 (раунд 0.8, блок H — рейтинг и звания): очки и штраф по
+   рейтингу тропы (CFG.RATING_*). Награда только за решение с
+   1-й/2-й попытки без подсказки (вторая ×0.75; эксперт ×1.5/×1.0,
+   округление до целого); после подсказки и после второй ошибки
+   награды нет. Штраф один раз за задачу — в момент второго
+   ЗЕВКА, если подсказка не взята («не цель» штраф не копит:
+   наказания огра там не было). Эксперт своего рейтинга не
+   имеет — очки и штраф идут в выпавшую тропу. Уровень задачи
+   подбирается по рейтингу тропы: ближайшая ступень лесенки с
+   задержкой 25 очков; рост «+1 за 7 решённых» убран (счётчик
+   solved остался для статистики и достижений). Уровень эксперта
+   берётся из выпавшей тропы. Звёзды/сундуки/замки/достижения —
+   за любое решение, как раньше. Перебор и приём не менялись.
    0.7.2 (подсказка светит все нужные фигуры): кольцо встаёт на
    КАЖДУЮ ключевую фигуру тропы — развитие: все фигуры, которые
    стоит вывести; охота: все безопасные добычи; щит: все наши
@@ -47,6 +60,7 @@ var root = null, board = null, els = {};
 var task = null, map = null, selected = -1;
 var phase = "idle", errors = 0;
 var kittyOpen = false, kittyShown = false, kitUsed = false;
+var taskBlunders = 0, penaltyPaid = false;
 var timers = [];
 var hooks = { solved: null, blunder: null };
 var heroApi = null, heroTimer = 0;
@@ -118,7 +132,7 @@ function applyTask(t, mode, base, side) {
   colorHist.push(side);
   if (colorHist.length > 2) colorHist.shift();
   map = C.attackMap(task.pos);
-  errors = 0;
+  errors = 0; taskBlunders = 0; penaltyPaid = false;
   kittyOpen = false; kitUsed = false;
   U.save.update(function (s) { s.currentMode = mode; });
   board.setSide(task.side);
@@ -149,11 +163,12 @@ function start(mode, level, seed) {
   if (ogreApi) ogreApi.setMood("idle");
   ogreTimer = 0;
   mode = mode || U.save.state.currentMode;
-  level = level || (U.save.state.modes[mode] || { level: 1 }).level;
   seed = seed == null ? util.randSeed() : seed;
   var side = pickColor();
   var base = mode;
   if (mode === "expert") base = U.modes.pickBase(util.rng(seed));
+  /* 0.8: уровень — из тропы (у эксперта из выпавшей), ею рулит рейтинг. */
+  level = level || (U.save.state.modes[base] || { level: 1 }).level;
   var mySeq = ++startSeq;
   var ready = (U.pool && U.pool.take) ? U.pool.take(base, level, side) : null;
   if (ready) {
@@ -301,6 +316,35 @@ function doMove(m) {
 
 function starColor() { return CFG.STAR_COLOR[task.baseMode || task.mode] || "red"; }
 
+/* ---------- Рейтинг мастерства (блок H, 0.8) ----------
+   Свой рейтинг у каждой базовой тропы; эксперт платит в
+   выпавшую. Награда только за решение с 1-й/2-й попытки без
+   подсказки; после подсказки и после второй ошибки — ноль.
+   Штраф один раз за задачу — за второй зевок без взятой
+   подсказки. Уровень задачи — ближайшая ступень лесенки к
+   рейтингу тропы с задержкой, чтобы не дёргался у границы. */
+function levelByRating(r, cur) {
+  var L = CFG.RATING_TASK_LADDER, H = CFG.RATING_LEVEL_HYSTERESIS;
+  var lvl = util.clamp(cur || 1, 1, CFG.LEVELS_PER_MODE);
+  while (lvl < CFG.LEVELS_PER_MODE && r >= (L[lvl - 1] + L[lvl]) / 2 + H) lvl++;
+  while (lvl > 1 && r <= (L[lvl - 2] + L[lvl - 1]) / 2 - H) lvl--;
+  return lvl;
+}
+function ratingGain() {
+  if (kitUsed || errors > CFG.RATING_REWARD_MAX_ERRORS) return 0;
+  var base = CFG.RATING_REWARD[util.clamp(task.level, 1, CFG.LEVELS_PER_MODE) - 1];
+  var k;
+  if (task.expert) k = errors === 0 ? CFG.RATING_EXPERT_TRY1 : CFG.RATING_EXPERT_TRY2;
+  else k = errors === 0 ? 1 : CFG.RATING_TRY2;
+  return Math.round(base * k);
+}
+function addRating(s, delta) {
+  var b = task.baseMode || task.mode;
+  if (CFG.RATING_MODES.indexOf(b) < 0) return;
+  s.rating[b] = Math.max(CFG.RATING_FLOOR, Math.round(s.rating[b] + delta));
+  s.modes[b].level = levelByRating(s.rating[b], s.modes[b].level);
+}
+
 /* ---------- Фоновый счёт ответа огра / наказания (Э4) ----------
    Через пул — асинхронно, чтобы доска не замирала. Запасной
    синхронный путь, если пул недоступен. */
@@ -321,7 +365,7 @@ function finishSolved(e) {
   renderTrail(); renderCtx();
   say("Верно! Шаг к сундуку.");
   if (U.save.state.trail >= CFG.TRAIL_LENGTH) return later(showChest, 700);
-  later(function () { start(task.mode, U.save.state.modes[task.mode].level, null); }, 900);
+  later(function () { start(task.mode, null, null); }, 900);
 }
 
 function solved(e, m) {
@@ -337,7 +381,7 @@ function solved(e, m) {
     if (!mid) {
       var md = s.modes[task.mode];
       md.solved++;
-      md.level = util.clamp(1 + Math.floor(md.solved / CFG.LEVEL_TASKS), 1, CFG.LEVELS_PER_MODE);
+      addRating(s, ratingGain());
       s.stars[starColor()]++;
       s.trail = util.clamp(s.trail + CFG.STEP_SOLVED, CFG.TRAIL_MIN, CFG.TRAIL_LENGTH);
       if (errors === 0) { s.stats.firstTry++; s.streaks.calmTasks++; }
@@ -416,6 +460,7 @@ function notGoal(msg) {
 
 function blunder(e, m) {
   errors++;
+  taskBlunders++;
   var justUnlocked = false;
   if (!kittyOpen) { kittyOpen = true; justUnlocked = true; }
   syncHint();
@@ -423,6 +468,10 @@ function blunder(e, m) {
   U.save.update(function (s) {
     s.stats.blunders++; s.streaks.clean = 0; s.streaks.noHint = 0;
     s.modes[task.mode].blunders++;
+    if (taskBlunders >= CFG.RATING_PENALTY_ERRORS && !kitUsed && !penaltyPaid) {
+      penaltyPaid = true;
+      addRating(s, -CFG.RATING_PENALTY[util.clamp(task.level, 1, CFG.LEVELS_PER_MODE) - 1]);
+    }
   });
   if (hooks.blunder) hooks.blunder(task, e);
   renderTrail();
@@ -551,11 +600,11 @@ function openChest() {
 function nextMission() {
   if (!task) return;
   els.chest.classList.add("hidden");
-  start(task.mode, U.save.state.modes[task.mode].level, null);
+  start(task.mode, null, null);
 }
 function nextTask() {
   if (!task || phase !== "idle") return;
-  start(task.mode, U.save.state.modes[task.mode].level, null);
+  start(task.mode, null, null);
 }
 
 /* ---------- Замок подсказки ---------- */
