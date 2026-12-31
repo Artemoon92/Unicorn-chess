@@ -1,7 +1,15 @@
+
 /* ============================================================
    screens.css — экранная специфика и маскот. Шестой стиль.
    Настроения героя, оформление титула/замка/родителей,
    HUD-панели, входная анимация экранов.
+   0.8.0 (раунд 0.8, блок H — рейтинг и звания): чип рейтинга в
+   шапке (значок звания + число) посажен в один ряд со звёздами;
+   на титуле крупный значок с числом и названием звания; в
+   «Родителям» оформление панели рейтинга — таблица по уровням и
+   лестница званий с подсветкой текущего. На узком окне чип
+   ужимается, короткое слово звания прячется, чтобы шапка не
+   разъезжалась. Новых анимаций нет.
    0.7.0 (раунд 0.7, кот): неподвижный кот гардероба
    (.wrd-hero.wrd-still) — покачивание, прыжки, шаг, взмахи
    крыльев и пульс погашены; лица переключаются как раньше.
@@ -134,6 +142,26 @@
 }
 .scr-title-hero{width:200px}
 
+/* 0.8: крупный значок звания с числом и названием (титул). */
+.scr-title-rating{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:10px 16px;
+  background:linear-gradient(135deg,var(--panel),#FFE9A8);
+  border:var(--stroke) solid var(--gold);
+  border-radius:var(--r-panel);
+  box-shadow:var(--shadow-panel);
+}
+.scr-title-rating-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.scr-title-rating-num{
+  font-size:28px;
+  font-weight:700;
+  line-height:1;
+  color:var(--lav-deep);
+}
+.scr-title-rating-name{font-size:var(--fs-hint);color:var(--text-soft)}
+
 /* ---------- HUD игры ---------- */
 .game-trail,.game-turn{
   background:var(--panel);
@@ -161,6 +189,34 @@
 .scr-star-chip[data-color="red"]{background:#FF5A5F;color:#fff;border-color:var(--ink)}
 .scr-star-chip[data-color="blue"]{background:#4C8DFF;color:#fff;border-color:var(--ink)}
 .scr-star-chip[data-color="green"]{background:#3DC96F;color:#fff;border-color:var(--ink)}
+
+/* 0.8: чип рейтинга слева от звёзд. Слот звёзд в шапке — сеточная
+   ячейка (layout.css), внутри неё делаем ряд, чтобы чип и звёзды
+   стояли в одну линию, а на узком окне переносились, не вылезая. */
+.scr-bar-stars{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:6px;
+  flex-wrap:wrap;
+}
+.scr-rating-chip{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:4px 10px;
+  color:var(--ink);
+  background:linear-gradient(135deg,var(--cream),#FFE9A8);
+  border:var(--stroke-hair) solid var(--gold-deep);
+  border-radius:var(--r-btn);
+  box-shadow:var(--shadow-panel);
+  white-space:nowrap;
+}
+.scr-rating-icon{display:inline-flex;align-items:center}
+.scr-rating-svg{display:block;width:22px;height:22px}
+.scr-rating-svg.scr-rating-big{width:64px;height:64px}
+.scr-rating-num{font-weight:700;font-size:var(--fs-body);line-height:1}
+.scr-rating-short{font-size:var(--fs-hint);color:var(--text-soft)}
 
 /* ---------- Режимы ---------- */
 .scr-modes h2{color:var(--lav-deep)}
@@ -371,6 +427,37 @@
 .scr-note{font-size:var(--fs-hint);color:var(--text-soft);max-width:760px}
 .scr-parents .btn.danger{align-self:flex-start}
 
+/* 0.8: панель рейтинга — числа, таблица по уровням, лестница званий. */
+.scr-rt .scr-stats{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}
+.scr-rt-table{
+  width:100%;
+  border-collapse:collapse;
+  font-size:var(--fs-hint);
+}
+.scr-rt-table th{
+  background:var(--lav-soft);
+  color:var(--lav-deep);
+  font-weight:700;
+}
+.scr-rt-table th,
+.scr-rt-table td{
+  padding:5px 6px;
+  text-align:center;
+  white-space:nowrap;
+  border-bottom:var(--stroke-hair) solid var(--lav-soft);
+}
+.scr-rt-table tbody tr:nth-child(odd){background:var(--cream)}
+.scr-rt-titlerow{gap:8px}
+.scr-rt-titlerow .scr-rating-svg{width:24px;height:24px}
+.scr-rt-name{flex:1 1 auto;min-width:0;font-weight:700;color:var(--ink)}
+.scr-rt-at{font-size:var(--fs-hint);color:var(--text-soft);white-space:nowrap}
+.scr-rt-now{
+  background:var(--lav-soft);
+  border-radius:var(--r-btn);
+  padding:4px 8px;
+  box-shadow:inset 0 0 0 2px rgba(124,95,211,.28);
+}
+
 /* ---------- Производительность (блок G) ---------- */
 .scr-perf{
   display:flex;
@@ -467,6 +554,14 @@
   .game-hero .wrd-svg{height:104px}
   .scr-star-chip{font-size:11px;padding:4px 8px}
   .scr-perf-label{min-width:140px}
+  .scr-stars-hud{gap:4px}
+  .scr-rating-chip{padding:3px 7px;gap:4px}
+  .scr-rating-num{font-size:11px}
+  .scr-rating-short{display:none}
+  .scr-rating-svg{width:18px;height:18px}
+  .scr-rating-svg.scr-rating-big{width:52px;height:52px}
+  .scr-title-rating{padding:8px 12px;gap:10px}
+  .scr-title-rating-num{font-size:24px}
 }
 @media (max-width:560px){
   .scr-title h1{font-size:24px}
@@ -475,6 +570,14 @@
   .ach-head{align-items:flex-start;flex-direction:column;gap:8px}
   .ach-filter{padding:6px 12px}
   .scr-castlegrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .scr-rating-chip{padding:2px 6px}
+  .scr-rating-svg{width:16px;height:16px}
+  .scr-rating-svg.scr-rating-big{width:44px;height:44px}
+  .scr-title-rating-num{font-size:22px}
+  .scr-rt-table{font-size:10px}
+  .scr-rt-table th,
+  .scr-rt-table td{padding:3px 4px}
+  .scr-rt-titlerow .scr-rating-svg{width:20px;height:20px}
 }
 
 /* ---------- Уважение к настройке «меньше движения» ---------- */
