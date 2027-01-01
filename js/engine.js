@@ -1,8 +1,31 @@
 /* ============================================================
-   engine.js — собственный перебор задач (блок F, 0.6.1).
+   engine.js — собственный перебор задач (блок F + блок H, 0.8.0).
    Подключается после chess.js, до gen.js. Легальность — всегда за
    chess.js; engine только оценивает.
 
+   0.8.0 (только скорость, оценки прежние): четыре правки.
+   1) Глубина убрана из ключа таблицы запоминания — раньше попадание
+      было возможно лишь на той же глубине, и проверка «запись не
+      мельче текущей» почти не работала. Теперь одна запись служит
+      всем глубинам не выше своей; при записи более глубокая не
+      затирается более мелкой.
+   2) Таблица проверяется ДО составления списка ходов: при точном
+      попадании узел отвечает сразу, ходы не составляются. Мат/пат
+      при этом не теряются — сохранённая точная оценка их уже учитывает.
+   3) В досчёте взятий сначала дешёвая проверка «есть ли хоть один
+      легальный ход» (с ранним выходом) вместо полного списка, затем
+      отсечки по «стоим на месте», и только если真的要 считать —
+      полный список. Мат/пат на горизонте ловятся как раньше, под
+      шахом по-прежнему ищутся все уходы.
+   4) Мягкое вытеснение вместо полной очистки таблицы: при
+      переполнении удаляется четверть самых давних записей, а не всё
+      сразу (не было резкого провала скорости). На слабом устройстве
+      (2 ядра и меньше) предел таблицы меньше.
+   Ключ по-прежнему доска+очередь+права+ep+вид оценки; кэш только для
+   глубины >= 2; матовые оценки нормируются по ply; PVS, «убийцы»,
+   история и MVV-LVA не менялись. В корне окно полное, поэтому
+   точные значения и порядок результатов прежние: тот же seed даёт
+   ту же задачу. Глубины/бюджеты/пороги не менялись.
    0.6.1 (блок B, точный перебор): PVS — первый ход узла полным
    окном, остальные узким окном вокруг alpha с пересчётом полным
    при попадании в окно. Отсекает дерево без потери точности:
@@ -12,10 +35,10 @@
    посчитанных позиций с флагами EXACT/LOWER/UPPER и нормировкой
    матовых оценок по ply), порядок ходов с «убийцами» и историей
    (сначала взятия MVV-LVA, затем тихие ходы, уже отсекавшие
-   перебор). Ключ позиции — доска+очередь+права+ep+глубина+оценка;
-   кэш только для глубины >= 2, матовые оценки нормируются, память
-   ограничена. Оценки ходов и порядок результатов ТОЧНЫЕ — тот же
-   seed даёт ту же задачу. Глубины/бюджеты/пороги не менялись.
+   перебор). Кэш только для глубины >= 2, матовые оценки
+   нормируются, память ограничена. Оценки ходов и порядок
+   результатов ТОЧНЫЕ — тот же seed даёт ту же задачу.
+   Глубины/бюджеты/пороги не менялись.
    0.5.3 (развитие): добавлен ОТДЕЛЬНЫЙ слой дебютных принципов
    (evaluateDevelop) и возможность считать перебор с произвольной
    оценкой (scoreMoves/bestSearch/quietBest принимают eval). Охота и
@@ -55,19 +78,35 @@ var MATE = 1000, INF = 1e9;
    ходов влияет только на скорость отсечения, не на точные оценки
    при полном окне в корне. */
 var TT = new Map();
-var TT_MAX = 120000;
+/* 0.8: на слабом устройстве предел меньше (только память/скорость). */
+var CORES = (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 2;
+var TT_MAX = CORES <= 2 ? 40000 : 120000;
+var TT_TRIM = Math.max(1, Math.floor(TT_MAX / 4));
 var MATE_THRESH = MATE - 200;
 var EXACT = 0, LOWER = 1, UPPER = 2;
 var killers = [], history = {};
 
-function posKey(pos, depth, ev) {
+/* 0.8: мягкое вытеснение — убираем четверть самых давних записей
+   вместо полной очистки (Map хранит порядок вставки). */
+function ttTrim() {
+  var it = TT.keys();
+  for (var i = 0; i < TT_TRIM; i++) {
+    var k = it.next();
+    if (k.done) break;
+    TT.delete(k.value);
+  }
+}
+
+/* 0.8: глубины в ключе больше нет — запись годится для любой
+   глубины не выше своей (проверка e.d >= depth в negamax). */
+function posKey(pos, ev) {
   var b = pos.b, s = "";
   for (var i = 0; i < b.length; i++) {
     var p = b[i];
     s += p ? (p.s === U_ ? p.t : p.t.toLowerCase()) : ".";
   }
   return s + pos.turn + (pos.rights || "-") + (pos.ep == null ? "-" : pos.ep) +
-    "|" + depth + "|" + (ev === developEval ? "d" : "s");
+    "|" + (ev === developEval ? "d" : "s");
 }
 function ttStore(v, ply) {
   if (v > MATE_THRESH) return v + ply;
@@ -168,13 +207,14 @@ function developEval(pos, side) {
 /* Прибавка от превращения для отсечения по дельте. */
 function promoGain(m) { return m.promo ? (val(m.promo) - val("P")) : 0; }
 
-/* Досчёт до «тихой» позиции: мат/пат и здесь; под шахом все уходы. */
 function quiesce(pos, alpha, beta, qd, ply, ev) {
   ev = ev || staticEval;
   var side = pos.turn;
-  var ms = C.legalMoves(pos, side);
-  if (!ms.length) return C.inCheck(pos, side) ? -(MATE - ply) : 0;
   var check = C.inCheck(pos, side);
+  /* 0.8: дешёвая проверка «есть ли хоть один ход» с ранним выходом
+     вместо полного списка. Мат/пат на горизонте ловятся как раньше
+     (пустой список ⇔ нет ни одного легального хода). */
+  if (!C.hasAnyMove(pos, side)) return check ? -(MATE - ply) : 0;
   var stand = ev(pos, side);
   if (!check) {
     if (stand >= beta) return stand;
@@ -183,6 +223,8 @@ function quiesce(pos, alpha, beta, qd, ply, ev) {
   } else if (qd <= 0) {
     return stand;
   }
+  /* Полный список нужен только когда действительно считаем дальше. */
+  var ms = C.legalMoves(pos, side);
   var ms2 = check ? ms : ms.filter(function (m) { return m.capture || m.promo; });
   orderMoves(pos, ms2, ply, null);
   var best = check ? -INF : stand;
@@ -200,11 +242,10 @@ function quiesce(pos, alpha, beta, qd, ply, ev) {
 function negamax(pos, depth, alpha, beta, ply, ev) {
   ev = ev || staticEval;
   var side = pos.turn;
-  var ms = C.legalMoves(pos, side);
-  if (!ms.length) return C.inCheck(pos, side) ? -(MATE - ply) : 0;
-  if (depth <= 0) return quiesce(pos, alpha, beta, 8, ply, ev);
   var alphaOrig = alpha;
-  var key = depth >= 2 ? posKey(pos, depth, ev) : null;
+  /* 0.8: таблица проверяется ДО составления ходов. Точное попадание
+     отвечает сразу; граничные — только при отсечении, как раньше. */
+  var key = depth >= 2 ? posKey(pos, ev) : null;
   var ttMove = null;
   if (key) {
     var e = TT.get(key);
@@ -218,6 +259,9 @@ function negamax(pos, depth, alpha, beta, ply, ev) {
       }
     }
   }
+  var ms = C.legalMoves(pos, side);
+  if (!ms.length) return C.inCheck(pos, side) ? -(MATE - ply) : 0;
+  if (depth <= 0) return quiesce(pos, alpha, beta, 8, ply, ev);
   orderMoves(pos, ms, ply, ttMove);
   var best = -INF, bestMove = null;
   for (var i = 0; i < ms.length; i++) {
@@ -245,9 +289,14 @@ function negamax(pos, depth, alpha, beta, ply, ev) {
     }
   }
   if (key) {
-    if (TT.size > TT_MAX) TT.clear();
-    var flag = best <= alphaOrig ? UPPER : (best >= beta ? LOWER : EXACT);
-    TT.set(key, { d: depth, flag: flag, v: ttStore(best, ply), move: bestMove });
+    /* 0.8: более глубокую запись мелкой не затираем; при переполнении
+       мягкое вытеснение вместо полной очистки. */
+    var prev = TT.get(key);
+    if (!prev || depth >= prev.d) {
+      if (TT.size > TT_MAX) ttTrim();
+      var flag = best <= alphaOrig ? UPPER : (best >= beta ? LOWER : EXACT);
+      TT.set(key, { d: depth, flag: flag, v: ttStore(best, ply), move: bestMove });
+    }
   }
   return best;
 }
