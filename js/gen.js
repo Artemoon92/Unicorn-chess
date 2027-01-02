@@ -1,5 +1,13 @@
 /* ============================================================
-   gen.js — генерация задач (блок F/G + блок H, 0.8.0).
+   gen.js — генерация задач (блок F/G + блок H, 0.8.1).
+   0.8.1 (починка): в taskFromGames при передаче задачи дальше
+   подставлялось имя seed, которого в этой функции нет (параметр
+   называется rng). В строгом режиме это ошибка → генерация охоты
+   и щита падала, вызывающий код глушил её и брал первую заготовку
+   из банка: все семена давали одну и ту же позицию. Возвращено
+   rng.seed — как в developTask и как было до 0.8.0. Больше ничего
+   не менялось. Сверка отпечатка: развитие совпадало во всех
+   замерах; охота/щит обязаны снова давать разные позиции из партий.
    0.8.0 (продолжение и журнал): три правки.
    1) Ответ огра в продолжении ДЕТЕРМИНИРОВАН: семя считается из
       позиции после хода ребёнка, тропы, стороны, уровня и самого
@@ -338,7 +346,8 @@ function taskFromGames(rng, level, side, mode, segPlies, minPly, maxPlies, budge
         sn.done = true;
         if (U.fenlog && U.fenlog.has(C.toFen(sn.pos))) continue;
         var acc = acceptance(sn.pos, mode, side, ACCEPT_DEPTH);
-        if (acc) return finish(sn.pos, mode, level, seed, side, acc, mode === "develop" ? "opening" : "middlegame");
+        /* 0.8.1: rng.seed (как в developTask), а не несуществующее seed. */
+        if (acc) return finish(sn.pos, mode, level, rng.seed, side, acc, mode === "develop" ? "opening" : "middlegame");
       }
       if (!pos) break;
     }
