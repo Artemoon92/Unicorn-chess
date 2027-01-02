@@ -1,5 +1,13 @@
 /* ============================================================
-   gen.js — генерация задач (блок F/G + блок H, 0.8.1).
+   gen.js — генерация задач (блок F/G + блок H, 0.9.0).
+   0.9.0 (починки по аудиту): в задачу кладётся ЧИСЛО семени —
+   rng.seed() (вызов), а не функция rng.seed. Воркер не может
+   переслать задачу с функцией внутри: падал на отправке, пул
+   пересчитывал каждую задачу из партии синхронно с заморозкой.
+   Два места: developTask и taskFromGames. В makeTask ошибка
+   больше не глушится молча — предупреждение в консоль (банк
+   остаётся запасным). Приём, глубины, бюджеты и пороги не
+   тронуты — отпечаток тот же.
    0.8.1 (починка): в taskFromGames при передаче задачи дальше
    подставлялось имя seed, которого в этой функции нет (параметр
    называется rng). В строгом режиме это ошибка → генерация охоты
@@ -303,7 +311,7 @@ function developTask(rng, level, side) {
       if (pos.turn === side && legalPos(pos) && ply >= minPly) {
         if (!(U.fenlog && U.fenlog.has(C.toFen(pos)))) {
           var acc = acceptance(pos, "develop", side, ACCEPT_DEPTH);
-          if (acc) return finish(pos, "develop", level, rng.seed, side, acc, "opening");
+          if (acc) return finish(pos, "develop", level, rng.seed(), side, acc, "opening");
         }
       }
     }
@@ -346,8 +354,9 @@ function taskFromGames(rng, level, side, mode, segPlies, minPly, maxPlies, budge
         sn.done = true;
         if (U.fenlog && U.fenlog.has(C.toFen(sn.pos))) continue;
         var acc = acceptance(sn.pos, mode, side, ACCEPT_DEPTH);
-        /* 0.8.1: rng.seed (как в developTask), а не несуществующее seed. */
-        if (acc) return finish(sn.pos, mode, level, rng.seed, side, acc, mode === "develop" ? "opening" : "middlegame");
+        /* 0.9: rng.seed() — вызов: в задаче число, не функция
+           (воркер не клонирует функции). Как в developTask. */
+        if (acc) return finish(sn.pos, mode, level, rng.seed(), side, acc, mode === "develop" ? "opening" : "middlegame");
       }
       if (!pos) break;
     }
@@ -449,7 +458,11 @@ function makeTask(mode, level, seed, side) {
     if (mode === "develop") t = developTask(rng, level, side);
     else if (mode === "shield") t = taskFromGames(rng, level, side, mode, 20, 6, 40, 160);
     else t = taskFromGames(rng, level, side, mode, 20, 8, 40, 120);
-  } catch (e) { t = null; }
+  } catch (e) {
+    /* 0.9: не глушим молча — иначе поломка прячется за банком. */
+    console.warn("gen.makeTask:", mode, level, seed, e);
+    t = null;
+  }
   if (!t) t = bankTask(mode, level, seed, side);
   if (!t) t = emergency(mode, level, seed, side);
   return t;
