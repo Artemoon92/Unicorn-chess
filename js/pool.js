@@ -1,5 +1,18 @@
 /* ============================================================
-   pool.js — пул воркеров и очередь задач (блок G + блок H, 0.8.0).
+   pool.js — пул воркеров и очередь задач (блок G + блок H, 0.9.0).
+   0.9.0 (починки по аудиту): четыре правки.
+   1) Без воркеров заготовки (spec) НЕ считаются в главном потоке —
+      сразу отменяются. Раньше до 8 генераций подряд морозили
+      экран после каждой задачи (file:// — десятки секунд).
+   2) Пустой пул после падения/зависания: вся очередь раздаётся
+      (заготовки — отмена, обычные — запасной путь), иначе игра
+      навсегда оставалась на «Готовлю задачу…».
+   3) Заготовка при падении/зависании/сбое отправки отменяется,
+      а не пересчитывается синхронно.
+   4) Метка версии на создании воркера (?v=VERSION): браузер не
+      подсунет старый worker.js из кэша; воркер 0.9 клеит ту же
+      метку на свои справочники.
+   Глубины, бюджеты, пороги приёма и генератор не менялись.
    0.8.0 (починки по разбору, шесть пунктов):
    1) Смена числа потоков больше НЕ теряет запросы: незавершённые
       собираются до сноса пула и передаются новым воркерам (или
@@ -132,7 +145,8 @@ function isUsed(t) {
 function spawn() {
   var rec = { w: null, busy: false, current: null, timer: 0, usedSig: null };
   try {
-    rec.w = new Worker("js/worker.js");
+    /* 0.9: метка версии — против старого worker.js из кэша. */
+    rec.w = new Worker("js/worker.js?v=" + CFG.VERSION);
   } catch (e) {
     workersAvailable = false;
     return null;
@@ -156,7 +170,8 @@ function spawn() {
       clearTimeout(rec.timer); rec.timer = 0;
       var req = rec.current;
       rec.current = null; rec.busy = false;
-      req.cb(syncRun(req));
+      /* 0.9: заготовку при падении отменяем, не пересчитываем. */
+      req.cb(req.spec ? null : syncRun(req));
     }
     rec.current = null; rec.busy = false;
     try { rec.w.terminate(); } catch (e) {}
@@ -168,9 +183,22 @@ function spawn() {
       if (nr) workers.push(nr);
     }
     workersAvailable = workers.length > 0;
+    /* 0.9: замена не создалась и пул пуст — разрешаем очередь. */
+    if (!workers.length) failQueue();
     drain();
   };
   return rec;
+}
+/* 0.9: пул пуст и замена не создалась — раздаём всю очередь,
+   иначе запросы висят вечно («Готовлю задачу…» навсегда).
+   Заготовки отменяем, обычные считаем запасным путём. */
+function failQueue() {
+  var pending = waitQueue;
+  waitQueue = [];
+  pending.forEach(function (req) {
+    if (req.spec) req.cb(null);
+    else req.cb(syncRun(req));
+  });
 }
 function rebuild() {
   /* 0.8: собираем незавершённые запросы ДО сноса пула. Обычные
@@ -224,13 +252,15 @@ function dispatch(rec, req) {
     var nr = spawn();
     if (nr) workers.push(nr);
     workersAvailable = workers.length > 0;
-    if (req.spec && req.epoch !== epoch) {
+    if (req.spec) {
+      /* 0.9: заготовки никогда не считаем в главном потоке. */
       req.cb(null);
     } else if (req.tries >= 2 || !workersAvailable) {
       req.cb(syncRun(req));
     } else {
       waitQueue.unshift(req);
     }
+    if (!workers.length) failQueue();
     drain();
   }, TIMEOUT_MS);
   try {
@@ -250,7 +280,8 @@ function dispatch(rec, req) {
   } catch (e) {
     clearTimeout(rec.timer); rec.timer = 0;
     rec.current = null; rec.busy = false;
-    req.cb(syncRun(req));
+    /* 0.9: заготовку при сбое отправки отменяем. */
+    req.cb(req.spec ? null : syncRun(req));
   }
 }
 /* 0.8: очередь с приоритетом — ответ огра раньше задачи, задача
@@ -279,7 +310,9 @@ function drain() {
 function request(mode, level, seed, side, spec) {
   return new Promise(function (resolve) {
     if (!workersAvailable || !workers.length) {
-      resolve(syncMake(mode, level, seed, side));
+      /* 0.9: без воркеров заготовки отменяем сразу — иначе до 8
+         генераций подряд морозят экран (file://). */
+      resolve(spec ? null : syncMake(mode, level, seed, side));
       return;
     }
     var req = {
