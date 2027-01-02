@@ -1,5 +1,15 @@
 /* ============================================================
-   worker.js — фоновый счёт задач (блок G, 0.6.1).
+   worker.js — фоновый счёт задач (блок G, 0.9.0).
+   0.9.0 (починки по аудиту): две правки.
+   1) Отправка результата (task/calc) под защитой: если браузер
+      не может переслать результат (например, внутри осталась
+      функция), воркер НЕ падает, а шлёт пустой результат со
+      строкой ошибки — пул умеет: заготовку отменить, обычную
+      задачу пересчитать запасным путём.
+   2) Метка версии из собственного адреса (?v=…) клеится на все
+      importScripts: свежий комплект справочников, иначе браузер
+      может подсунуть старые из кэша. Без метки в адресе —
+      поведение прежнее.
    Классический worker (без модулей), грузит чистые модули через
    importScripts: config, util, chess, engine, gen. DOM/localStorage
    здесь нет: журнал расстановок подменяется заглушкой из списка
@@ -47,7 +57,9 @@ var document = {
 };
 
 self.U = self.U || {};
-importScripts("config.js", "util.js", "chess.js", "engine.js", "gen.js");
+/* 0.9: метка версии из адреса самого воркера — на каждый справочник. */
+var VQ = (self.location && self.location.search) || "";
+importScripts("config.js" + VQ, "util.js" + VQ, "chess.js" + VQ, "engine.js" + VQ, "gen.js" + VQ);
 
 /* Журнал-заглушка: только чтение списка used от главной. */
 var used = [];
@@ -75,7 +87,13 @@ self.onmessage = function (e) {
     } catch (ex) {
       err = String((ex && ex.message) || ex);
     }
-    self.postMessage({ type: "task", id: m.id, task: task, error: err });
+    /* 0.9: отправка под защитой — сбой пересылки не роняет воркер. */
+    try {
+      self.postMessage({ type: "task", id: m.id, task: task, error: err });
+    } catch (ex2) {
+      self.postMessage({ type: "task", id: m.id, task: null,
+        error: "postMessage: " + String((ex2 && ex2.message) || ex2) });
+    }
   } else if (m.type === "calc") {
     if (Array.isArray(m.used)) used = m.used;
     var result = null, cerr = null;
@@ -85,7 +103,13 @@ self.onmessage = function (e) {
     } catch (ex) {
       cerr = String((ex && ex.message) || ex);
     }
-    self.postMessage({ type: "calc", id: m.id, result: result, error: cerr });
+    /* 0.9: та же защита для расчётов (ответ огра / наказание). */
+    try {
+      self.postMessage({ type: "calc", id: m.id, result: result, error: cerr });
+    } catch (ex2) {
+      self.postMessage({ type: "calc", id: m.id, result: null,
+        error: "postMessage: " + String((ex2 && ex2.message) || ex2) });
+    }
   } else if (m.type === "ping") {
     self.postMessage({ type: "pong", id: m.id });
   }
