@@ -1,5 +1,27 @@
 /* ============================================================
-   gen.js — генерация задач (блок F/G, 0.5.9).
+   gen.js — генерация задач (блок F/G + блок H, 0.8.0).
+   0.8.0 (продолжение и журнал): три правки.
+   1) Ответ огра в продолжении ДЕТЕРМИНИРОВАН: семя считается из
+      позиции после хода ребёнка, тропы, стороны, уровня и самого
+      хода. Раньше в развитии ответ брался от случайного семени, и
+      одна и та же задача продолжалась по-разному. Подпись вызова не
+      менялась — семя выводится из позиции, поэтому воркер и
+      запасной синхронный путь дают тот же ответ.
+   2) Реальная многоходовость: пробуем до CONT_TRIES ответов огра
+      (развитие — сначала «человеческий», затем сильные; охота/щит —
+      сильный первым, как раньше), и для ПРОДОЛЖЕНИЯ приём не
+      требует ловушек (ловушки нужны первому ходу; на втором-третьем
+      шаге достаточно хороших ходов). Первый кандидат для охоты/щита
+      тот же, что и раньше — прежние продолжения не теряются,
+      добавляются только новые шансы. Глубина приёма (3), бюджеты в
+      ходах и пороги НЕ менялись; первая позиция задачи принимается
+      по-прежнему строго (с ловушками) — отпечаток «то же семя → та
+      же задача» тот же.
+   3) Зеркало прав рокировки приводится к обычному порядку KQkq:
+      раньше зеркальная расстановка ложилась в журнал под вторым
+      ключом и могла показаться дважды.
+   Заголовок версии приведён к метке (в шапке значилось 0.5.9,
+   метка файла была 0.5.11).
    0.5.9 (журнал/продолжение/наказание): журнал НЕ переиспользует
    старые расстановки (правило «без повторов»); продолжение отвечает
    лучшим ходом огра (не прячет выигрышное взятие), запасной ответ —
@@ -24,6 +46,8 @@ var DROP = 1.0;
 var ACCEPT_DEPTH = 3;
 var START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 var GAMES = 4;
+/* 0.8: сколько ответов огра пробуем для продолжения задачи. */
+var CONT_TRIES = 3;
 
 function opp(s) { return C.opponent(s); }
 function dir(s) { return CFG.PAWN_DIR[s]; }
@@ -34,6 +58,15 @@ function isRim(i) { var f = fileOf(i); return f === 0 || f === N - 1; }
 function isCenterDE(i) { var f = fileOf(i); return f === 3 || f === 4; }
 function forward(m, s) { return (rankOf(m.to) - rankOf(m.from)) * dir(s) > 0; }
 function uci(m) { return C.sqName(m.from) + C.sqName(m.to); }
+/* 0.8: детерминированное семя из строки (для продолжения задачи). */
+function strSeed(s) {
+  var h = 2166136261;
+  for (var i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+  }
+  return h >>> 0;
+}
 function victimValue(pos, m) {
   var sq = m.ep ? C.idx(fileOf(m.to), rankOf(m.from)) : m.to;
   var p = pos.b[sq];
@@ -81,8 +114,11 @@ function resolvesHang(pos, m, map, hang) {
   return hang.every(function (h) { return e.hanging.indexOf(h) < 0; });
 }
 
-/* ---------- Приём ---------- */
-function acceptance(pos, mode, side, depth) {
+/* ---------- Приём ----------
+   0.8: relaxed=true только для ПРОДОЛЖЕНИЯ задачи — не требуем
+   наличия ловушек. Все прежние вызовы (первая позиция, банк,
+   validate) идут без него и принимаются строго как раньше. */
+function acceptance(pos, mode, side, depth, relaxed) {
   depth = depth || ACCEPT_DEPTH;
   var map = C.attackMap(pos);
   var ms0 = C.legalMoves(pos, side);
@@ -110,7 +146,7 @@ function acceptance(pos, mode, side, depth) {
                     .map(function (s) { return s.move; });
     var hTraps = caps.filter(function (s) { return s.score <= bestCap - DROP; })
                      .map(function (s) { return s.move; });
-    if (!hGood.length || !hTraps.length) return null;
+    if (!hGood.length || (!relaxed && !hTraps.length)) return null;
     return { good: hGood, traps: hTraps, map: map, scores: hScores, best: hBest };
   }
 
@@ -137,7 +173,7 @@ function acceptance(pos, mode, side, depth) {
     traps = scores.filter(function (s) {
       return s.score <= best - DROP && !resKeys[s.move.from + "_" + s.move.to];
     }).map(function (s) { return s.move; });
-    if (!good.length || !traps.length) return null;
+    if (!good.length || (!relaxed && !traps.length)) return null;
     return { good: good, traps: traps, map: map, scores: scores, best: best };
   }
 
@@ -147,21 +183,21 @@ function acceptance(pos, mode, side, depth) {
   if (best >= 500) {
     good = scores.filter(function (s) { return s.score >= best - CFG.SEARCH_MARGIN; })
                  .map(function (s) { return s.move; });
-    if (!good.length || !traps.length) return null;
+    if (!good.length || (!relaxed && !traps.length)) return null;
     return { good: good, traps: traps, map: map, scores: scores, best: best };
   }
   var dCaps = scores.filter(function (s) { return s.move.capture; });
   if (dCaps.length && dCaps[0].score >= 1.0 && dCaps[0].score >= best - CFG.SEARCH_MARGIN) {
     good = dCaps.filter(function (s) { return s.score >= dCaps[0].score - CFG.SEARCH_MARGIN; })
                 .map(function (s) { return s.move; });
-    if (!good.length || !traps.length) return null;
+    if (!good.length || (!relaxed && !traps.length)) return null;
     return { good: good, traps: traps, map: map, scores: scores, best: best };
   }
   var thematic = scores.filter(function (s) { return thematicDev(pos, s.move, side); });
   good = thematic.filter(function (s) { return s.score >= best - CFG.SEARCH_MARGIN; })
                  .map(function (s) { return s.move; });
   var sub = thematic.filter(function (s) { return s.score < best - CFG.SEARCH_MARGIN; });
-  if (!good.length || !sub.length || !traps.length) return null;
+  if (!good.length || !sub.length || (!relaxed && !traps.length)) return null;
   return { good: good, traps: traps, map: map, scores: scores, best: best };
 }
 
@@ -302,7 +338,7 @@ function taskFromGames(rng, level, side, mode, segPlies, minPly, maxPlies, budge
         sn.done = true;
         if (U.fenlog && U.fenlog.has(C.toFen(sn.pos))) continue;
         var acc = acceptance(sn.pos, mode, side, ACCEPT_DEPTH);
-        if (acc) return finish(sn.pos, mode, level, rng.seed, side, acc, mode === "develop" ? "opening" : "middlegame");
+        if (acc) return finish(sn.pos, mode, level, seed, side, acc, mode === "develop" ? "opening" : "middlegame");
       }
       if (!pos) break;
     }
@@ -319,7 +355,14 @@ function mirrorFen(fen) {
   }
   var ranks = p[0].split("/").reverse().map(swapCase);
   var turn = p[1] === "w" ? "b" : "w";
-  var rights = p[2] && p[2] !== "-" ? swapCase(p[2]) : "-";
+  /* 0.8: права рокировки — в обычном порядке KQkq, иначе та же
+     расстановка ложилась в журнал под вторым ключом. */
+  var rights = "-";
+  if (p[2] && p[2] !== "-") {
+    var sw = swapCase(p[2]), ord = "";
+    ["K", "Q", "k", "q"].forEach(function (ch) { if (sw.indexOf(ch) >= 0) ord += ch; });
+    rights = ord || "-";
+  }
   var ep = "-";
   if (p[3] && p[3] !== "-") ep = p[3][0] + (9 - (+p[3][1]));
   return ranks.join("/") + " " + turn + " " + rights + " " + ep + " 0 1";
@@ -403,23 +446,47 @@ function makeTask(mode, level, seed, side) {
   return t;
 }
 
-/* ---------- Продолжение от реального хода ---------- */
+/* ---------- Продолжение от реального хода ----------
+   0.8: семя ответа считается из позиции после хода ребёнка, тропы,
+   стороны, уровня и самого хода — тот же seed задачи и тот же ход
+   дают то же продолжение (подпись вызова не менялась, воркер и
+   синхронный путь совпадают). Пробуем до CONT_TRIES ответов;
+   приём продолжения — без требования ловушек. Первый кандидат для
+   охоты/щита прежний (сильный ход), поэтому старые продолжения
+   сохраняются. Глубина/бюджеты/пороги не менялись. */
+function contSeed(after, mode, side, level, playedMove) {
+  return strSeed(C.toFen(after) + "|" + mode + "|" + side + "|" + level + "|" + uci(playedMove));
+}
 function nextStep(pos, mode, side, level, playedMove) {
   var after = C.applyMove(pos, playedMove);
-  var reply;
-  if (mode === "develop") reply = humanMove(after, util.rng(util.randSeed()), opp(side));
-  else { var bb = U.engine.bestSearch(after, 2); reply = bb ? bb.move : null; }
-  if (!reply) {
-    var ms = C.legalMoves(after, opp(side));
-    reply = ms[0] || null;
+  var en = opp(side);
+  var rng = util.rng(contSeed(after, mode, side, level, playedMove));
+  var ev = (mode === "develop") ? U.engine.evaluateDevelop : undefined;
+  var cands = [];
+  function push(m) {
+    if (!m) return;
+    for (var i = 0; i < cands.length; i++) {
+      if (cands[i].from === m.from && cands[i].to === m.to && cands[i].promo === m.promo) return;
+    }
+    cands.push(m);
   }
-  if (!reply) return null;
-  var p1 = C.applyMove(after, reply);
-  if (!legalPos(p1)) return null;
-  if (U.fenlog && U.fenlog.has(C.toFen(p1))) return null;
-  var acc = acceptance(p1, mode, side, ACCEPT_DEPTH);
-  if (!acc) return null;
-  return { reply: reply, pos: p1, good: acc.good, traps: acc.traps, map: acc.map, scores: acc.scores, best: acc.best };
+  if (mode === "develop") push(humanMove(after, rng, en));
+  var sc = U.engine.scoreMoves(after, en, 2, ev);
+  for (var i = 0; i < sc.length && cands.length < CONT_TRIES; i++) push(sc[i].move);
+  if (!cands.length) {
+    var ms = C.legalMoves(after, en);
+    push(ms[0] || null);
+  }
+  for (var c = 0; c < cands.length; c++) {
+    var reply = cands[c];
+    var p1 = C.applyMove(after, reply);
+    if (!legalPos(p1)) continue;
+    if (U.fenlog && U.fenlog.has(C.toFen(p1))) continue;
+    var acc = acceptance(p1, mode, side, ACCEPT_DEPTH, true);
+    if (!acc) continue;
+    return { reply: reply, pos: p1, good: acc.good, traps: acc.traps, map: acc.map, scores: acc.scores, best: acc.best };
+  }
+  return null;
 }
 
 /* ---------- Наказание ---------- */
